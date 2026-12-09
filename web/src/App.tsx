@@ -1,6 +1,8 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { DiffViewer } from './components/DiffViewer';
+import { AssertionMark } from './components/AssertionMark';
 import { ASSERTION_LABEL } from './components/assertionState';
+import { VerdictStrip } from './components/VerdictStrip';
 import { PracticeCard, ReportSummary, ReviewQueue } from './components/ExperiencePanels';
 import { Modal } from './components/Modal';
 import { Nav } from './components/Nav';
@@ -237,15 +239,16 @@ export const App: React.FC = () => {
         )}
 
         {!session && route === 'report' && (
-          <div className="live-stack">
+          <div className="live-stack phosphor">
             <header className="live-page-header"><h1>报告</h1></header>
             <ReportSummary
               score={`${Math.round(bundle.report.score.ratio * 100)}%`}
               task={bundle.feynman.task_title}
               result={sampleResult}
             />
+            <VerdictStrip assertions={bundle.report.assertions} />
             {sampleIssueGroups.map((group) => <section key={group.state} className="live-report-section"><h2>{ASSERTION_LABEL[group.state]}</h2><div className="live-issue-list">
-              {group.items.map((item) => <details key={item.id} className="live-issue"><summary><span className={`live-state-dot live-state-dot--${item.state}`} aria-hidden="true" /><span className="live-issue__title">{item.title}</span><ChevronIcon /></summary>
+              {group.items.map((item) => <details key={item.id} className="live-issue"><summary><AssertionMark state={item.state} size={20} /><span className="live-issue__title">{item.title}</span><ChevronIcon /></summary>
                 <div className="live-issue__detail">{group.state === 'unscored' ? <p>这项缺少可判定的证据，不作错误归因。</p> : <>{item.pattern_notes.map((note) => <p key={note.pattern_id}>{note.text}</p>)}<DiffViewer diffs={item.evidence.extra?.diffs} /></>}</div>
               </details>)}
             </div></section>)}

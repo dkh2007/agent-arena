@@ -4,7 +4,10 @@ import { Button, Card, Tag } from '../components/Primitives';
 import { ASSERTION_LABEL, ASSERTION_TONE } from '../components/assertionState';
 import { TaskDeck, type TaskDeckCard } from '../components/TaskDeck';
 import { DiffViewer } from '../components/DiffViewer';
+import { AssertionMark } from '../components/AssertionMark';
+import { VerdictStrip } from '../components/VerdictStrip';
 import { RecallPage } from './RecallPage';
+import '../styles/phosphor.css';
 import {
   revealHintStep,
   startPractice,
@@ -148,7 +151,7 @@ export const LiveExperience: React.FC<{
     </div>}
   </div>;
 
-  if (route === 'report') return <div className="live-stack">
+  if (route === 'report') return <div className="live-stack phosphor">
     <header className="live-page-header"><h1>报告</h1></header>
     {!report ? <Card className="live-empty"><h2>还没有报告</h2><p>完成这道题后再来看。</p><Button onClick={() => onNavigate('workspace')}>继续做题</Button></Card> : <>
       <ReportSummary
@@ -158,10 +161,11 @@ export const LiveExperience: React.FC<{
       />
       {report.report_attribution?.counts_toward_mastery === false &&
         <p className="live-feedback" role="status">本次结果不计入掌握度，不能仅凭这次分数判断能力。</p>}
+      <VerdictStrip assertions={report.assertions} />
       {issueGroups.map((group) => <section key={group.state} className="live-report-section">
         <h2>{group.label}</h2>
         <div className="live-issue-list">{group.items.map((item) => <details key={item.id} className="live-issue">
-          <summary><span className={`live-state-dot live-state-dot--${item.state}`} aria-hidden="true" /><span className="live-issue__title">{item.title}</span><ChevronIcon /></summary>
+          <summary><AssertionMark state={item.state} size={20} /><span className="live-issue__title">{item.title}</span><ChevronIcon /></summary>
           <div className="live-issue__detail">
             {group.state === 'unscored'
               ? <p>这一项这次没判——缺的是证据，不是你会不会。</p>

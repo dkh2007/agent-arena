@@ -1,0 +1,193 @@
+/*
+ * 磷光调性（B 方案）的一层令牌重映射。
+ *
+ * 关键做法：**不换结构，只换令牌**。报告页现有的 live-* / apple-* 类一个都不改，
+ * 这里只在 .phosphor 容器里把颜色、圆角、阴影、字体重新指向磷光值。
+ * 所以回滚就是删掉这个文件和容器上的一个 class。
+ *
+ * 两条硬约束在这里落地：
+ * 1. 四态标记只吃 --mark-ink（单一墨色），色相不参与语义 —— 换肤与灰度都不会改变四态关系；
+ * 2. @media print 把整套换成白底黑墨，且标记不依赖任何 background-color，
+ *    所以浏览器"不打印背景色"时四态仍然分得开。
+ *
+ * 字体说明：本轮不引入 webfont（离线可打开是既有约束，下载字体等于新增网络依赖）。
+ * 个性来自"等宽 + 门牌号方括号 + 反色选中"这套语法，不是来自字体文件。
+ */
+
+.phosphor {
+  --phosphor-bg: #0b0a08;
+  --phosphor-surface: #15120d;
+  --phosphor-ink: #ffb000;
+  --phosphor-ink-soft: #c08a00;
+  --phosphor-line: #3a2c0a;
+
+  --mark-ink: var(--phosphor-ink);
+
+  --color-bg-primary: var(--phosphor-surface);
+  --color-bg-secondary: var(--phosphor-bg);
+  --color-bg-elevated: var(--phosphor-surface);
+  --color-bg-subtle: #1d1810;
+  --color-text-primary: var(--phosphor-ink);
+  --color-text-secondary: var(--phosphor-ink-soft);
+  --color-text-tertiary: var(--phosphor-ink-soft);
+  --color-text-inverse: var(--phosphor-bg);
+  --color-accent: var(--phosphor-ink);
+  --color-accent-soft: #2a1f08;
+  --color-border-hairline: var(--phosphor-line);
+  --color-border-subtle: var(--phosphor-line);
+
+  /* 四态色相在磷光里被统一成单一墨色：语义改由标记几何承载，不是靠色相。
+     四档仍然各自独立（没有把 unscored 并进 neutral），只是不再有色相差。 */
+  --color-status-pass: var(--phosphor-ink);
+  --color-status-pass-bg: transparent;
+  --color-status-fail: var(--phosphor-ink);
+  --color-status-fail-bg: transparent;
+  --color-status-blocked: var(--phosphor-ink);
+  --color-status-blocked-bg: transparent;
+  --color-status-unscored: var(--phosphor-ink);
+  --color-status-unscored-bg: transparent;
+  --color-status-warn: var(--phosphor-ink);
+  --color-status-warn-bg: transparent;
+
+  --radius-sm: 0;
+  --radius-card: 0;
+  --radius-card-lg: 0;
+  --radius-pill: 0;
+  --shadow-card: none;
+  --shadow-card-hover: none;
+  --shadow-modal: none;
+
+  --font-sans: "JetBrains Mono", "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --font-mono: var(--font-sans);
+
+  padding: 20px 16px 24px;
+  background-color: var(--phosphor-bg);
+  /* 氛围用点阵，不用扫描线：扫描线会吃掉标记的细纹理，200% 缩放下更糟。 */
+  background-image: radial-gradient(circle at 1px 1px, #ffb0001f 1px, transparent 0);
+  background-size: 16px 16px;
+  color: var(--phosphor-ink);
+}
+
+/* 窄屏少给一点内边距：容器本身已有留白，这里再叠一层会把判定带挤成两列以下。 */
+@media (max-width: 640px) {
+  .phosphor { padding: 16px 12px 20px; }
+}
+
+/* 状态变化硬切换，不做缓动 —— 这是这套调性的手感，也是 200% 缩放下的安全选择。 */.phosphor *,
+.phosphor *::before,
+.phosphor *::after {
+  transition: none;
+}
+
+.phosphor .apple-card,
+.phosphor .live-issue-list,
+.phosphor .live-report-score,
+.phosphor .live-next-card {
+  border: 1px solid var(--phosphor-line);
+  background: var(--phosphor-surface);
+  box-shadow: none;
+}
+
+.phosphor .live-report-score::after { content: none; }
+.phosphor .live-report-score .live-eyebrow,
+.phosphor .arena-scoreline + p,
+.phosphor .arena-scoreline__task { color: var(--phosphor-ink-soft); }
+.phosphor .arena-scoreline strong { color: var(--phosphor-ink); }
+.phosphor .live-issue > summary:active { background: var(--color-bg-subtle); }
+.phosphor .live-footer-links button,
+.phosphor .live-footer-links a { border-color: var(--phosphor-line); background: transparent; }
+.phosphor .apple-btn { border-color: var(--phosphor-ink); background: transparent; color: var(--phosphor-ink); }
+.phosphor .apple-btn--primary { background: var(--phosphor-ink); color: var(--phosphor-bg); }
+.phosphor :focus-visible { outline: 2px solid var(--phosphor-ink); outline-offset: 2px; }
+
+.assertion-mark { display: block; flex: none; }
+
+/* ── 判定带 ───────────────────────────────────────── */
+
+.verdict-strip {
+  display: grid;
+  gap: 12px;
+  padding: 14px 12px;
+  border: 1px solid var(--phosphor-line);
+  background: var(--phosphor-surface);
+}
+
+.verdict-strip__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  color: var(--phosphor-ink-soft);
+}
+
+.verdict-strip__cells {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(88px, 1fr));
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.verdict-cell {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 6px;
+  width: 100%;
+  min-height: 76px;
+  padding: 10px 6px;
+  border: 1px solid var(--phosphor-line);
+  background: transparent;
+  color: var(--phosphor-ink);
+  font: inherit;
+  cursor: pointer;
+}
+
+.verdict-cell__tag { font-size: 11px; letter-spacing: 0.06em; color: var(--phosphor-ink-soft); }
+.verdict-cell__label { font-size: 12px; line-height: 1.3; text-align: center; }
+
+/* 选中＝反色。层级只靠反色，不靠字号——标记在这里换成底色，四态关系不变。 */
+.verdict-cell.is-selected {
+  background: var(--phosphor-ink);
+  color: var(--phosphor-bg);
+  --mark-ink: var(--phosphor-bg);
+}
+.verdict-cell.is-selected .verdict-cell__tag { color: var(--phosphor-bg); }
+
+.verdict-strip__detail {
+  display: grid;
+  gap: 6px;
+  padding-top: 10px;
+  border-top: 1px solid var(--phosphor-line);
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--phosphor-ink-soft);
+}
+
+.verdict-strip__title { color: var(--phosphor-ink); }
+.verdict-strip__title span { color: var(--phosphor-ink-soft); }
+
+/* ── 打印：整套翻成白底黑墨，四态只靠几何 ───────────── */
+
+@media print {
+  .phosphor {
+    --phosphor-bg: #ffffff;
+    --phosphor-surface: #ffffff;
+    --phosphor-ink: #000000;
+    --phosphor-ink-soft: #333333;
+    --phosphor-line: #999999;
+    padding: 0;
+    background: #ffffff;
+    color: #000000;
+  }
+  /* 反色选中在打印时没有背景色可依赖，会变成黑字压白底——必须显式翻回来。 */
+  .phosphor .verdict-cell.is-selected {
+    background: transparent;
+    color: #000000;
+    --mark-ink: #000000;
+  }
+  .phosphor .verdict-cell.is-selected .verdict-cell__tag { color: #333333; }
+}
