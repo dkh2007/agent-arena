@@ -23,6 +23,43 @@ const SAMPLE_TABS: Array<{ id: ScreenRoute; label: string }> = [
   { id: 'reminder', label: '复习' },
 ];
 
+/* 桌面侧栏（≥1001px）。参考洛谷的分组结构：主导航图标行 + 「更多功能」小字组 + 说明区，
+   只取我们真有的入口，网校/比赛/讨论区/排名那类不照搬。 */
+const SIDEBAR_MAIN: Array<{ id: ScreenRoute; label: string }> = [
+  { id: 'home', label: '首页' },
+  { id: 'catalog', label: '题库' },
+  { id: 'journey', label: '练习' },
+  { id: 'reminder', label: '复习' },
+  { id: 'report', label: '报告' },
+];
+const SIDEBAR_MORE: Array<{ id: ScreenRoute; label: string }> = [
+  { id: 'workspace', label: '工作台' },
+  { id: 'evidence', label: '练习过程' },
+  { id: 'feynman', label: '复盘思路' },
+];
+
+/** 子页面归到它所属的主入口上，避免侧栏同时亮两项。 */
+function sidebarActive(route: ScreenRoute): ScreenRoute {
+  if (route === 'evidence' || route === 'feynman') return 'report';
+  if (route === 'workspace' || route === 'hints' || route === 'transfer' || route === 'training') return 'journey';
+  return route;
+}
+
+const SideIcon: React.FC<{ route: ScreenRoute }> = ({ route }) => {
+  const paths: Partial<Record<ScreenRoute, React.ReactNode>> = {
+    home: <><path d="m3.5 10 8.5-7 8.5 7v9a1.5 1.5 0 0 1-1.5 1.5h-14A1.5 1.5 0 0 1 3.5 19v-9Z" /><path d="M9 20.5v-6h6v6" /></>,
+    catalog: <><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20" /></>,
+    journey: <><circle cx="12" cy="12" r="9" /><path d="m9 15 2-6 5-1-1 5-6 2Z" /></>,
+    reminder: <><rect x="3.5" y="5" width="17" height="16" rx="2.5" /><path d="M8 3v4M16 3v4M3.5 10h17m-11 5 2 2 3.5-4" /></>,
+    report: <><rect x="5" y="3" width="14" height="18" rx="2.5" /><path d="M8.5 8h7M8.5 12h7M8.5 16h4.5" /></>,
+  };
+  return (
+    <svg className="apple-sidebar__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      {paths[route]}
+    </svg>
+  );
+};
+
 const TabIcon: React.FC<{ route: ScreenRoute }> = ({ route }) => {
   const paths: Record<'home' | 'report' | 'journey' | 'reminder' | 'catalog', React.ReactNode> = {
     home: <><path d="m3.5 10 8.5-7 8.5 7v9a1.5 1.5 0 0 1-1.5 1.5h-14A1.5 1.5 0 0 1 3.5 19v-9Z" /><path d="M9 20.5v-6h6v6" /></>,
@@ -105,6 +142,50 @@ export const Nav: React.FC<NavProps> = ({
               <span>{tab.label}</span>
             </button>
           ))}
+        </div>
+
+        {/* 桌面侧栏：只有 ≥1001px 才显示；窄屏仍走上面那排底部 tab */}
+        <div className="apple-sidebar">
+          <div className="apple-sidebar__group">
+            {SIDEBAR_MAIN.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                className="apple-sidebar__item"
+                aria-current={sidebarActive(current) === item.id ? 'page' : undefined}
+                onClick={() => onNavigate(item.id)}
+              >
+                <SideIcon route={item.id} />
+                <span>{item.label}</span>
+              </button>
+            ))}
+          </div>
+
+          <div className="apple-sidebar__group">
+            <p className="apple-sidebar__label">更多功能</p>
+            {SIDEBAR_MORE.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                className="apple-sidebar__link"
+                aria-current={sidebarActive(current) === item.id ? 'page' : undefined}
+                onClick={() => onNavigate(item.id)}
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="apple-sidebar__group">
+            <p className="apple-sidebar__label">当前数据</p>
+            <button
+              type="button"
+              className="apple-sidebar__link apple-sidebar__link--meta"
+              onClick={onOpenSessionModal}
+            >
+              {modeLabel}
+            </button>
+          </div>
         </div>
       </nav>
     </>

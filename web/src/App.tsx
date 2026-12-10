@@ -272,6 +272,18 @@ export const App: React.FC = () => {
           </div>
         )}
 
+        {/* 题库与工作台要读服务端数据：离线样例下给出可执行的下一步，而不是白屏 */}
+        {!session && (route === 'catalog' || route === 'workspace') && (
+          <div className="live-stack">
+            <header className="live-page-header"><h1>{route === 'catalog' ? '题库' : '工作台'}</h1></header>
+            <Card className="live-empty">
+              <h2>需要连接真实会话</h2>
+              <p>离线样例只有一份固定报告；{route === 'catalog' ? '题库' : '工作台'}要读服务端数据。请用老师发的链接或下面的按钮连接。</p>
+              <Button onClick={openSessionModal}>连接会话</Button>
+            </Card>
+          </div>
+        )}
+
         {!session && route === 'evidence' && <EvidencePage bundle={bundle} onBack={() => setRoute('report')} />}
         {!session && route === 'hints' && <HintsPage bundle={bundle} session={null} onBack={() => setRoute('journey')} />}
         {!session && route === 'reminder' && (
