@@ -1,4 +1,4 @@
-<!-- packet-sha256=ad8c8d627fc10d21 snapshot-sha=409cbeb generated=2026-12-08T19:49:24+08:00 -->
+<!-- packet-sha256=9072f6c1adbfc5a6 snapshot-sha=734c451 generated=2026-12-10T18:21:46+08:00 -->
 # 外部评审包 —— 请审查并回答问题
 
 > **元指令（给外部 AI）**
@@ -105,20 +105,20 @@ Agent 开发学习领域的**自适应诊断与训练闭环**：学习者提交�
 > 2 优先于 1：一个带失败记录的包若先被报成"陈旧"，会把人引去「重新生成」——
 > 而重新生成出来的仍是带失败的包。判序在代码里锁了（`test_block_precedes_stale`）。
 
-- 生成锚点：`409cbeb`（本节提交列表固定在该提交，不随后续提交变化）
-- 单元测试：**2938 个用例被收集**（`pytest tests/ --collect-only` 计数）
-- 单元测试实测：当前工作区本地实测 **2869 passed, 69 skipped / 2938 total**（`pytest tests/ -q -n 4 --dist loadfile`；本地 HEAD `409cbeb`，生成锚点 `409cbeb`；测试跑的是当前工作区而非锚点提交，仅陈述本次本地结果，不宣称普适正确）；**并行口径比串行多 1 条 skipped**：`test_count_agrees_with_this_session` 在 xdist 下每个 worker 各收集一遍，与会话级总数语义不同，用例**主动跳过**（不是失败被藏；串行与并行的逐用例 outcome 已做三轮全等比对）
+- 生成锚点：`734c451`（本节提交列表固定在该提交，不随后续提交变化）
+- 单元测试：**2956 个用例被收集**（`pytest tests/ --collect-only` 计数）
+- 单元测试实测：当前工作区本地实测 **2887 passed, 69 skipped / 2956 total**（`pytest tests/ -q -n 4 --dist loadfile`；本地 HEAD `734c451`，生成锚点 `c1d4f0b`；测试跑的是当前工作区而非锚点提交，仅陈述本次本地结果，不宣称普适正确）；**并行口径比串行多 1 条 skipped**：`test_count_agrees_with_this_session` 在 xdist 下每个 worker 各收集一遍，与会话级总数语义不同，用例**主动跳过**（不是失败被藏；串行与并行的逐用例 outcome 已做三轮全等比对）
 
 **锚点处最近 8 条提交**
 
-- `409cbeb` docs: 六页冻结为基线面，双轨期规则进协作文件（B-103）（2026-12-08）
-- `41514bd` feat(tool): PR 已读记录 + 一条命令判断要不要重读（B-102）（2026-12-08）
-- `26106de` docs: 两套界面的收敛材料（可整段外发）（2026-12-08）
-- `c338a61` fix(preview): 启动时把「用户须知」的地址也印出来（2026-12-07）
-- `2972562` docs(packet): 重生成评审包（2936 / 2867 passed），锚点 55ce763（2026-12-06）
-- `55ce763` docs: README 补「没有 agent 的 AI 也能做完」；BACKLOG 登记 B-101（2026-12-06）
-- `e9fdc37` fix(guide+landing): 两条路写进须知页；站内链接改用相对根（B-101）（2026-12-06）
-- `72ef962` docs: 部署手册补「学生没有 agent 怎么办」；登记 B-100；包重生成（2934 / 2865）（2026-12-06）
+- `734c451` chore(docs): 重新同步文案总表（补 c7b34cb 的 Android 文案欠账）（2026-12-10）
+- `a61af1f` feat(eval): 断言证据写入实际检视的调用编号，报告可指认到第几步（2026-12-10）
+- `c1d4f0b` test(scripts): 加证据关联覆盖率基线（0/25），并固化判分快照（2026-12-10）
+- `81bb179` feat(web): 桌面侧栏改分组导航（参考洛谷结构）（2026-12-10）
+- `7d6025c` chore(web): P4 逐页复验 + P5 收尾（删死代码、文档对齐）（2026-12-10）
+- `e3d703c` feat(web): 磷光主题上移到整壳（html[data-theme]），顶栏/侧栏/首页一起转深（2026-12-10）
+- `e203049` refactor(web): 令牌化收官 + 报告页桌面读数（P1/P2）（2026-12-10）
+- `93f4e31` test(scripts): 四态标记的三条降级验证（2026-12-09）
 
 ### 4.1 评分口径的实测分数（同一任务，五份假提交）
 
@@ -245,7 +245,7 @@ python -m pytest tests/test_demo_decision.py -q     # 21 passed（含 5 条变�
 依赖（`requirements.txt`，全部 pin 版本）：
 
 ```text
-# 版本全部 pin 死（协作规范 3.3）；引入新库前先核 license 并记入计划书开源边界表
+# 版本全部 pin 死；引入新库前先核 license 并记入计划书开源边界表
 # 评测底座的结论见 docs/review-response-v1.md：A2E 已证伪作主判定层（spike/README.md），
 # 判定层改用 JMESPath + 自研错误模式分类器；agentevals 待 M-1 第 5 步对称检查后再定。
 fsrs==6.3.2            # py-fsrs，FSRS 官方 Python 实现（勘误：5.2.4 不存在，官方 5.1.3 后直接 6.0.0）
