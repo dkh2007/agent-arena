@@ -376,11 +376,7 @@
 .live-issue > summary { display: flex; align-items: center; gap: 14px; min-height: 76px; padding: 18px 22px; list-style: none; cursor: pointer; }
 .live-issue > summary::-webkit-details-marker { display: none; }
 .live-issue[open] > summary .live-chevron { transform: rotate(180deg); }
-.live-state-dot { width: 8px; height: 8px; flex: none; border-radius: 50%; background: var(--color-text-tertiary); }
-.live-state-dot--fail { background: var(--color-status-fail); }
-.live-state-dot--blocked { background: var(--color-status-blocked); }
-/* 证据不足用空心环：和 blocked 的实心深灰、fail 的实心红都不是同一个图标。 */
-.live-state-dot--unscored { background: transparent; border: 1.5px solid var(--color-status-unscored); }
+/* 旧的四态圆点（live-state-dot）已由 AssertionMark 的四态几何标记取代，本轮删除。 */
 .live-issue__title { display: grid; gap: 3px; flex: 1; min-width: 0; font-size: 16px; font-weight: 600; line-height: 1.35; }
 .live-issue__title small { color: var(--color-text-secondary); font-size: 12px; font-weight: 400; }
 .live-issue__detail { display: grid; gap: 12px; padding: 0 22px 20px 44px; color: var(--color-text-secondary); font-size: 14px; }
