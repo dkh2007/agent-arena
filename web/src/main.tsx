@@ -4,6 +4,7 @@ import './styles/tokens.css';
 import './styles/base.css';
 import { App } from './App';
 import './styles/experience.css';
+import './styles/phosphor.css';
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
