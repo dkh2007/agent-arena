@@ -299,7 +299,7 @@
             "additionalProperties": false,
             "required": ["observed", "expected"],
             "properties": {
-              "observed": { "description": "实际观测到的值（任意类型，可 null）" },
+              "observed": { "description": "实际观测到的值（任意类型，可 null）。R3/R4 这类逐次检视轨迹的断言，对象形式里带 call_indices：判分器实际检视过的调用编号（正整数数组），供报告指认到具体一步；pass 时是子序列命中即停的那几次，fail 时是走完的整组候选。产物断言（R1/R2）与轨迹级断言（R5）不写这个键——它们没有对应的单次调用" },
               "expected": { "description": "任务 YAML 声明的期望值（任意类型，可 null）" },
               "extra": { "type": "object" }
             }
