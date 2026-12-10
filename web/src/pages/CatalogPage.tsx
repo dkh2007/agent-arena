@@ -180,7 +180,7 @@ export const CatalogPage: React.FC<{
                 <Button
                   className="task-card__action"
                   variant={task.state === 'open' ? 'primary' : 'secondary'}
-                  disabled={starting !== null}
+                  disabled={starting === task.task_id}
                   aria-busy={starting === task.task_id}
                   onClick={() => void handleStart(task.task_id)}
                 >
