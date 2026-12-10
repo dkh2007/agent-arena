@@ -1,31 +1,12 @@
-:root {
-  --color-bg-primary: #ffffff;
-  --color-bg-secondary: #edf2f7;
-  --color-bg-elevated: #ffffff;
-  --color-bg-glass: rgba(248, 250, 253, .9);
-  --color-bg-subtle: rgba(18, 26, 44, .05);
-  --color-text-primary: #0f172a;
-  --color-text-secondary: #3e4c5f;
-  --color-text-tertiary: #526176;
-  --color-accent: #363766;
-  --color-accent-hover: #282a54;
-  --color-accent-active: #1b1d44;
-  --color-accent-soft: #e9e9f5;
-  --color-border-hairline: rgba(18, 26, 44, .11);
-  --shadow-card: 0 10px 30px -8px #1723491c, 0 2px 6px -1px #1723490a;
-  --radius-card: 22px;
-  --font-sans: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, sans-serif;
-}
-
 body {
   min-height: 100vh;
   min-height: 100svh;
-  background: radial-gradient(ellipse 78% min(440px, 47vh) at 50% -6%, #fdfdff, transparent 100%) no-repeat, var(--color-bg-secondary);
+  background: radial-gradient(ellipse 78% min(440px, 47vh) at 50% -6%, var(--color-bg-body-glow), transparent 100%) no-repeat, var(--color-bg-secondary);
 }
 
 .apple-topbar {
   background: var(--color-bg-glass);
-  border-bottom-color: #d7dfea;
+  border-bottom-color: var(--color-border-soft);
 }
 
 .apple-topbar--home {
@@ -47,8 +28,8 @@ body {
   place-items: center;
   border-radius: 9px;
   corner-shape: squircle;
-  background: linear-gradient(155deg, #555786, #252647);
-  color: #fff;
+  background: linear-gradient(155deg, var(--brand-mark-from), var(--brand-mark-to));
+  color: var(--color-text-inverse);
 }
 
 .arena-brand__mark svg {
@@ -57,14 +38,14 @@ body {
 }
 
 .apple-topbar__session {
-  background: #ffffffb8;
+  background: var(--color-bg-elevated-translucent);
   color: var(--color-text-secondary);
 }
 
 .apple-bottom-nav {
-  background: #fbfcffed;
-  border-color: #dbe1ea;
-  box-shadow: 0 15px 32px -13px #1a284833, 0 2px 6px #1a28480b;
+  background: var(--color-bg-glass-panel);
+  border-color: var(--color-border-nav);
+  box-shadow: var(--shadow-nav);
 }
 
 .apple-bottom-nav__item {
@@ -80,9 +61,9 @@ body {
 }
 
 .apple-btn--primary {
-  color: #fff;
+  color: var(--color-text-inverse);
   background: var(--color-accent);
-  box-shadow: 0 4px 12px #26254e26;
+  box-shadow: 0 4px 12px var(--brand-shadow);
 }
 
 .apple-btn--primary:hover {
@@ -99,12 +80,12 @@ body {
 }
 
 .apple-input {
-  background: #f8faff;
+  background: var(--color-bg-input);
   border: 1px solid var(--color-border-hairline);
 }
 
 .live-stack:not(.live-dashboard) {
-  max-width: 650px;
+  max-width: 720px;
 }
 
 .live-report-score {
@@ -113,24 +94,24 @@ body {
   overflow: hidden;
   gap: 10px;
   padding: clamp(23px, 5vw, 36px);
-  border: 1px solid #3d426a;
-  background: radial-gradient(ellipse at 92% 0%, #4a4e80, transparent 60%), linear-gradient(140deg, #252849, #15192f);
-  box-shadow: 0 16px 30px -15px #15193280;
-  color: #fff;
+  border: 1px solid var(--report-hero-border);
+  background: radial-gradient(ellipse at 92% 0%, var(--report-hero-glow), transparent 60%), linear-gradient(140deg, var(--report-hero-bg-from), var(--report-hero-bg-to));
+  box-shadow: 0 16px 30px -15px var(--report-hero-shadow);
+  color: var(--color-text-inverse);
 }
 
 .live-report-score::after {
   position: absolute;
   inset: 0;
   z-index: -1;
-  background: repeating-radial-gradient(circle at 106% -31%, transparent 0 34px, #c8ccff21 35px, transparent 36px 56px);
+  background: repeating-radial-gradient(circle at 106% -31%, transparent 0 34px, var(--report-hero-texture) 35px, transparent 36px 56px);
   content: "";
   pointer-events: none;
 }
 
 .live-report-score .live-eyebrow,
 .arena-scoreline + p {
-  color: #d9def5;
+  color: var(--color-text-on-dark-soft);
 }
 
 .arena-scoreline {
@@ -145,14 +126,14 @@ body {
   font-weight: 650;
   line-height: 1;
   letter-spacing: -.065em;
-  color: #fff;
+  color: var(--color-text-inverse);
   font-variant-numeric: tabular-nums;
 }
 
 .arena-scoreline__task {
   max-width: 26ch;
   font-size: clamp(16px, 3.8vw, 20px);
-  color: #f0f1ff;
+  color: var(--color-text-on-dark);
 }
 
 .arena-scoreline + p {
@@ -161,13 +142,13 @@ body {
 
 .live-issue-list,
 .live-review-list {
-  border-color: #dbe1eb;
-  background: #fff;
+  border-color: var(--color-border-list);
+  background: var(--color-bg-elevated);
 }
 
 .live-issue > summary:active,
 button.live-review-item:active {
-  background: #f3f4fb;
+  background: var(--color-bg-hover-soft);
 }
 
 .live-footer-links {
@@ -183,12 +164,12 @@ button.live-review-item:active {
   padding-inline: 13px;
   border: 1px solid var(--color-border-hairline);
   border-radius: var(--radius-sm);
-  background: #ffffffbf;
+  background: var(--color-bg-footer-link);
 }
 
 .live-next-card {
   min-height: 160px;
-  background: radial-gradient(ellipse 100% 135% at 105% 100%, #e7e7fb, transparent 68%), #fff;
+  background: radial-gradient(ellipse 100% 135% at 105% 100%, var(--color-bg-selected), transparent 68%), var(--color-bg-elevated);
 }
 
 .live-next-card h2 {
@@ -237,18 +218,18 @@ button.live-review-item:active {
 }
 
 .task-deck__card {
-  border-color: #fff;
+  border-color: var(--color-bg-elevated);
   background: var(--color-bg-elevated);
   box-shadow: var(--shadow-card);
 }
 
 .task-deck__image {
-  border: 1px solid #3543660f;
+  border: 1px solid var(--color-border-media);
 }
 
 .task-deck__action {
-  border-color: #e1e5f0;
-  background: #f4f5fa;
+  border-color: var(--color-border-action);
+  background: var(--color-bg-action-quiet);
   color: var(--color-accent-active);
 }
 
@@ -258,9 +239,9 @@ button.live-review-item:active {
   gap: 10px;
   margin-bottom: 14px;
   padding: 12px 14px;
-  border: 1px solid #cfd4ea;
+  border: 1px solid var(--color-border-callout);
   border-radius: 14px;
-  background: #eef0fb;
+  background: var(--color-bg-callout);
   color: var(--color-text-primary);
   font-size: 14px;
   line-height: 1.45;
@@ -291,6 +272,6 @@ button.live-review-item:active {
 }
 
 .live-flash--notice {
-  border-color: #ead8a8;
-  background: #fff8e8;
+  border-color: var(--color-border-notice);
+  background: var(--color-bg-notice);
 }

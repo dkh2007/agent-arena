@@ -93,7 +93,7 @@ export const RecallPage: React.FC<{
               disabled={saving}
             />
             {saveError && <p role="alert" className="live-feedback live-feedback--error" style={{ marginTop: '12px', marginBottom: 0 }}>{saveError}</p>}
-            {saveSuccess && <p role="status" style={{ color: '#059669', marginTop: '12px', marginBottom: 0, fontSize: '14px' }}>保存成功！</p>}
+            {saveSuccess && <p role="status" style={{ color: 'var(--color-success)', marginTop: '12px', marginBottom: 0, fontSize: '14px' }}>保存成功！</p>}
             <div style={{ marginTop: '16px', display: 'flex', justifyContent: 'flex-end' }}>
               <Button onClick={handleSave} disabled={saving || !text.trim()}>
                 {saving ? '保存中...' : '保存复盘'}

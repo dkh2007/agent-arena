@@ -170,6 +170,35 @@
 .verdict-strip__title { color: var(--phosphor-ink); }
 .verdict-strip__title span { color: var(--phosphor-ink-soft); }
 
+/* ── 桌面：仪表盘放宽、正文保持阅读宽度 ────────────────
+ *
+ * 报告页是「上面宽、下面窄」的两段式：
+ *   - 判定带 + 分数卡是横读的仪表盘，桌面放宽到 960，五条断言一排铺开；
+ *   - 明细（未通过 / 没跑完 / 证据不足）是纵读的文章，收窄回 720（中文
+ *     正文 44 字/行，落在 35–50 的舒适区上沿）。
+ * 两段之间用一条磷光线分隔，把「不是没对齐，是层级不同」说清楚。
+ *
+ * 只在侧边栏左移的同一断点（≥1001px）生效；手机/平板布局一行不动。
+ * 回滚 = 删掉这一段。 */
+@media (min-width: 1001px) {
+  /* 必须带 :not(.live-dashboard) 才能压过 experience.css 的 720（特异性 (0,4,0)） */
+  .live-stack.phosphor:not(.live-dashboard) {
+    max-width: 960px;
+  }
+
+  .phosphor .live-report-score {
+    /* 分数卡随仪表盘一起放宽，和判定带同一宽度档 */
+    width: 100%;
+  }
+
+  .phosphor .live-report-section {
+    max-width: 720px;
+    padding-top: 20px;
+    margin-top: 4px;
+    border-top: 1px solid var(--phosphor-line);
+  }
+}
+
 /* ── 打印：整套翻成白底黑墨，四态只靠几何 ───────────── */
 
 @media print {

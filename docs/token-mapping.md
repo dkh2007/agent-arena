@@ -52,5 +52,51 @@
 ## 4. 当前缺口
 
 - A 线页面尚未把 `ui.py` 的变量名改成右列（只做了本表）。
-- B 线宽版布局未做（见 `breakpoints.md` §1 的 1440 档）。
+- B 线宽版布局已做（判定带+分数卡 960 / 明细 720，见 `breakpoints.md`）。
 - 两边的 `--measure` / `--container-max` 还不一致；这是布局问题，不能靠改名解决。
+
+## 5. 字面量迁移表（P2，2026-12-10）
+
+**背景**：B 线组件里原有 81 处写死色值（`scripts/inventory_colors.py` 可复核）。
+写死意味着换主题时它们不跟着变。本轮全部改为语义令牌，**值一律取迁移前原值，零视觉变化**。
+
+验收口径（可复跑）：
+```bash
+python scripts/inventory_colors.py            # 期望：共 0 处
+cd web && npm run build                       # 须过
+# 计算样式前后对比：1440 / 900 / 375 三档各 126 项逐值一致
+# 报告页截图 MD5 前后相同
+```
+
+**白名单（不迁移，理由）**：`AssertionMark.tsx` 的 `#fff/#000` 是四态标记的印刷墨色，
+故意不带色相，属灰度/丢背景色降级的一部分；`tokens.css` / `phosphor.css` 是令牌与主题定义本身。
+
+| 迁移前字面量 | 语义 | 目标令牌 |
+|---|---|---|
+| `#fff`（作背景） | 卡片/次级底 | `--color-bg-elevated` |
+| `#fff`（作文字） | 反白文字 | `--color-text-inverse` |
+| `#f8faff` | 输入框底 | `--color-bg-input` |
+| `#fbfcffed` | 底栏玻璃 | `--color-bg-glass-panel` |
+| `#ffffffb8` | 会话胶囊 | `--color-bg-elevated-translucent` |
+| `rgba(255,255,255,.84)` | 底栏玻璃（移动） | `--color-bg-glass-white` |
+| `rgba(255,255,255,.72)` | 图标按钮玻璃 | `--color-bg-glass-button` |
+| `rgba(255,255,255,.66)` | 会话胶囊玻璃 | `--color-bg-glass-chip` |
+| `#ffffffbf` | 页脚链接底 | `--color-bg-footer-link` |
+| `#f8fafc` / `#f1f5f9` / `#f4f5fa` / `#f3f4fb` | 动作行底/悬停 | `--color-bg-action` / `-hover` / `-quiet` / `--color-bg-hover-soft` |
+| `#eef2f8` / `#eef0fb` / `#e7e7fb` / `#fff8e8` / `#f4f7fc` / `#fdfdff` | 媒体底/提示底/选中底/通告底/渐变/氛围 | `--color-bg-media` / `-callout` / `-selected` / `-notice` / `-card-grad` / `-body-glow` |
+| `#d7dfea` / `#dbe1ea` / `#dbe1eb` / `#e2e8f0` / `#e1e5f0` / `#cfd4ea` / `#ead8a8` | 发丝线细分 | `--color-border-soft` / `-nav` / `-list` / `-control` / `-action` / `-callout` / `-notice` |
+| `#3543660f` / `rgba(0,0,0,.1)` / `rgba(226,232,240,.9)` / `#cbd5e1` | 极淡边框/圆点 | `--color-border-media` / `-chip` / `-glass` / `--color-border-dot` |
+| `#64748b` / `#94a3b8` / `#1e293b` / `#0f172a` / `#a2a2a8` | 文字层级 | `--color-text-muted` / `-quiet` / `-strong` / `--color-text-primary` / `--color-text-dot-idle` |
+| `#d9def5` / `#f0f1ff` | 深底上的浅字 | `--color-text-on-dark-soft` / `-on-dark` |
+| `#eff6ff` + `#bfdbfe` + `#1d4ed8` | 信息徽章 | `--color-info-bg` + `--color-badge-info-border` + `--color-badge-info` |
+| `#ecfdf5` + `#a7f3d0` + `#047857` | 通过徽章 | `--color-badge-pass-bg` + `-border` + `-pass` |
+| `#fffbeb` + `#fde68a` + `#b45309` | 警示徽章 | `--color-badge-warn-bg` + `-border` + `-warn` |
+| `#f5f3ff` + `#ddd6fe` + `#6d28d9` | 换题徽章 | `--color-badge-next-bg` + `-border` + `-next` |
+| `#2563eb` / `#059669` / `#d97706` / `#7c3aed` + 四组 glow | 任务卡强调 | `--color-info` / `-success` / `--color-deck-review` / `-deck-next` + 同名 `-glow` |
+| `#3d426a` / `#4a4e80` / `#252849` / `#15192f` / `#15193280` / `#c8ccff21` | 报告英雄卡渐变（P3 由磷光接管） | `--report-hero-*` |
+| `#555786` / `#252647` / `#26254e26` | 品牌标识 | `--brand-mark-from` / `-to` / `--brand-shadow` |
+| `#1e1e1e` / `#d4d4d4` | 代码块 | `--color-code-bg` / `-code-text` |
+| `#059669`（内联）/ `#d32f2f`（内联） | 成功/错误 | `--color-success` / `--color-danger` |
+| `rgba(0,0,0,.28)` | 模态遮罩 | `--overlay-scrim` |
+| 各组阴影字面量 | 阴影分层 | `--shadow-card-sm` / `-nav` / `-bottom-nav` / `-deck` / `-deck-incoming` |
+| `--font-sans`（含 PingFang/雅黑） | 中文系统字体栈 | 保留原值迁入 `tokens.css`，**不换 webfont** |

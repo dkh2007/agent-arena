@@ -123,7 +123,7 @@ export const PracticeWorkspace: React.FC<{
               onChange={e => setToolParams(e.target.value)}
               disabled={calling || submitting || isSubmitted || data.session.used >= data.session.max_calls}
             />
-            {callError && <p style={{ color: '#d32f2f', fontSize: 13, marginTop: 8 }}>{callError}</p>}
+            {callError && <p style={{ color: 'var(--color-danger)', fontSize: 13, marginTop: 8 }}>{callError}</p>}
             <div style={{ marginTop: 12 }}>
               <Button disabled={calling || submitting || isSubmitted || data.session.used >= data.session.max_calls} onClick={handleCall}>{calling ? '调用中...' : '单次调用'}</Button>
             </div>
