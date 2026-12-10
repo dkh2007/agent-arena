@@ -19,6 +19,7 @@ import {
 import type { ScreenRoute } from '../types/arena';
 
 type LiveAssertion = NonNullable<LiveSessionData['report']>['assertions'][number];
+type LiveEvidence = NonNullable<LiveSessionData['evidence']>;
 
 function percent(ratio: number): string {
   return `${Math.round(ratio * 100)}%`;
@@ -29,6 +30,21 @@ const callStatusLabel: Record<string, string> = {
   error: '失败',
   timeout: '超时',
 };
+
+function assertionSourceNote(item: LiveEvidence['assertions'][number]): string {
+  if (item.id === 'R1_file_exists' || item.id === 'R2_report_correct') {
+    return '这条判的是产物内容，不指向某一次调用';
+  }
+  if (item.id === 'R5_clean_exit') {
+    return '这条判的是整条轨迹的结束状态，不指向某一次调用';
+  }
+  return '这条判定不指向某一次工具调用';
+}
+
+function evidenceCallStatus(call: LiveEvidence['calls'][number]): string {
+  const label = callStatusLabel[call.status] ?? '状态无数据';
+  return call.http_status == null ? label : `${label} · HTTP ${call.http_status}`;
+}
 
 export const LiveExperience: React.FC<{
   session: SessionConfig;
@@ -41,10 +57,15 @@ export const LiveExperience: React.FC<{
   const [actionError, setActionError] = useState<string | null>(null);
   const [revealedHints, setRevealedHints] = useState<Record<number, string>>({});
   const [skillsOpen, setSkillsOpen] = useState(false);
+  const [expandedAssertionId, setExpandedAssertionId] = useState<string | null>(null);
+  const [expandedCallIndex, setExpandedCallIndex] = useState<number | null>(null);
   const skillsRef = useRef<HTMLDivElement>(null);
   const skillsListRef = useRef<HTMLDivElement>(null);
   const review = data.practice.review ?? data.dashboard.review;
   const report = data.report;
+  const expandedAssertion = expandedAssertionId
+    ? data.evidence?.assertions.find((item) => item.id === expandedAssertionId)
+    : undefined;
   const failed = report?.assertions.filter((item) => item.state === 'fail') ?? [];
   const blocked = report?.assertions.filter((item) => item.state === 'blocked') ?? [];
   const unscored = report?.assertions.filter((item) => item.state === 'unscored') ?? [];
@@ -137,6 +158,16 @@ export const LiveExperience: React.FC<{
     }, reduced ? 0 : 260);
     return () => window.clearTimeout(timer);
   }, [skillsOpen]);
+
+  useEffect(() => {
+    if (route !== 'evidence' || !data.evidence?.trace_available) return;
+    const firstCallIndex = expandedAssertion?.call_indices[0];
+    if (firstCallIndex == null) return;
+    const frame = window.requestAnimationFrame(() => {
+      document.getElementById(`evidence-call-${firstCallIndex}`)?.scrollIntoView({ block: 'nearest' });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [expandedAssertion, route, data.evidence]);
 
   if (route === 'home') return <div className="live-stack live-dashboard">
     <TaskDeck cards={homeCards} />
@@ -234,18 +265,72 @@ export const LiveExperience: React.FC<{
     {!data.evidence ? <Card><h2>证据地图暂不可用</h2><p>报告已生成，但当前无法读取证据地图，请稍后重试。</p></Card> : <>
       <Card><h2>工具调用 · {data.evidence.calls.length} 步</h2>
         {!data.evidence.trace_available && <p>这份报告没有完整、可信的调用轨迹。</p>}
-        <div className="live-skill-list">{data.evidence.calls.map((call) => <div key={call.call_index}>
-          <span>第 {call.call_index} 步 · {call.name}</span><Tag tone={call.status === 'success' ? 'pass' : 'warn'}>{callStatusLabel[call.status] ?? '状态无数据'}</Tag>
-        </div>)}</div>
+        <div className="live-skill-list evidence-call-list">{data.evidence.calls.map((call) => {
+          const reviewedBy = data.evidence!.assertions.filter((item) => item.call_indices.includes(call.call_index));
+          const isExpanded = expandedCallIndex === call.call_index;
+          const isLinked = !!data.evidence!.trace_available && !!expandedAssertion?.call_indices.includes(call.call_index);
+          return <div
+            id={`evidence-call-${call.call_index}`}
+            key={call.call_index}
+            className={`evidence-call${isLinked ? ' is-linked' : ''}${isExpanded ? ' is-expanded' : ''}`}
+          >
+            <button
+              type="button"
+              className="evidence-call__button"
+              aria-expanded={isExpanded}
+              aria-controls={`evidence-call-assertions-${call.call_index}`}
+              onClick={() => setExpandedCallIndex((current) => current === call.call_index ? null : call.call_index)}
+            >
+              <span className="evidence-call__name">
+                <span>第 {call.call_index} 步 · {call.name}</span>
+                <small>{reviewedBy.length ? `${reviewedBy.length} 条判定检视了这一步` : '查看判定关联'}</small>
+              </span>
+              <span className="evidence-call__status">
+                <Tag tone={call.status === 'success' ? 'pass' : 'warn'}>{evidenceCallStatus(call)}</Tag>
+                <ChevronIcon />
+              </span>
+            </button>
+            {isExpanded && <div id={`evidence-call-assertions-${call.call_index}`} className="evidence-call__assertions">
+              <p>{reviewedBy.length ? '被这些断言用于判定：' : '没有带调用编号的断言引用这一步。'}</p>
+              {reviewedBy.length > 0 && <ul>{reviewedBy.map((item) => <li key={item.id}>
+                <div><code>{item.id}</code><span>{item.title}</span></div>
+                <Tag tone={ASSERTION_TONE[item.state]}>{ASSERTION_LABEL[item.state]}</Tag>
+              </li>)}</ul>}
+            </div>}
+          </div>;
+        })}</div>
       </Card>
-      {data.evidence.assertions.map((item) => <Card key={item.id}>
-        <div className="live-row"><h2>{item.title}</h2><Tag tone={ASSERTION_TONE[item.state]}>{ASSERTION_LABEL[item.state]}</Tag></div>
-        {item.state === 'unscored'
-          ? <p>这项缺少可判定的证据，不作错误归因。</p>
-          : <>
-            <p>{item.call_indices.length ? `关联调用：${item.call_indices.join('、')}` : '没有可确认的调用关联'}</p>
-          </>}
-      </Card>)}
+      {data.evidence.assertions.map((item) => {
+        const isExpanded = expandedAssertionId === item.id;
+        const linkedCalls = item.call_indices.map((callIndex) => ({
+          callIndex,
+          call: data.evidence!.calls.find((candidate) => candidate.call_index === callIndex),
+        }));
+        return <Card key={item.id} className="evidence-assertion">
+          <div className="live-row"><h2>{item.title}</h2><Tag tone={ASSERTION_TONE[item.state]}>{ASSERTION_LABEL[item.state]}</Tag></div>
+          {item.state === 'unscored'
+            ? <p>这项缺少可判定的证据，不作错误归因。</p>
+            : data.evidence!.trace_available && (item.call_indices.length > 0 ? <>
+              <button
+                type="button"
+                className="evidence-assertion__toggle"
+                aria-expanded={isExpanded}
+                aria-controls={`evidence-assertion-calls-${item.id}`}
+                onClick={() => setExpandedAssertionId((current) => current === item.id ? null : item.id)}
+              >
+                <span>关联调用：第 {item.call_indices.join('、')} 步</span>
+                <span>{isExpanded ? '收起' : '查看调用'} <ChevronIcon /></span>
+              </button>
+              {isExpanded && <div id={`evidence-assertion-calls-${item.id}`} className="evidence-assertion__calls">
+                <p>这条判定实际检视了：</p>
+                <ul>{linkedCalls.map(({ callIndex, call }) => <li key={callIndex}>
+                  <span><strong>第 {callIndex} 步</strong><code>{call?.name ?? '调用详情未包含在报告中'}</code></span>
+                  {call && <span>{evidenceCallStatus(call)}</span>}
+                </li>)}</ul>
+              </div>}
+            </> : <p className="evidence-assertion__source">{assertionSourceNote(item)}</p>)}
+        </Card>;
+      })}
     </>}
   </div>;
 
