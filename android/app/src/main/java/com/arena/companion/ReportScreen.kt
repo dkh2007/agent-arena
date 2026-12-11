@@ -22,13 +22,19 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
@@ -59,9 +65,12 @@ fun ReportScreen(
     onOpenTraining: () -> Unit = {},
     onOpenFeynman: () -> Unit = {},
     onOpenReminder: () -> Unit = {},
+    onOpenEvidence: () -> Unit = {},
 ) {
     val ctx = LocalContext.current
-    val report = remember { loadSampleReport(ctx) }
+    var showUnscored by remember { mutableStateOf(false) }
+    val assetName = if (showUnscored) "sample-report-unscored.json" else "sample-report.json"
+    val report = remember(assetName) { loadSampleReport(ctx, assetName) }
 
     if (report == null) {
         Column(
@@ -69,7 +78,7 @@ fun ReportScreen(
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Text("内置样例读取失败", style = TH2)
-            Text("assets/sample-report.json 缺失或格式不符", style = TSmall, color = Fail)
+            Text("assets/$assetName 缺失或格式不符", style = TSmall, color = Fail)
         }
         return
     }
@@ -84,8 +93,31 @@ fun ReportScreen(
         ),
         verticalArrangement = Arrangement.spacedBy(ListGap),
     ) {
+        item {
+            Text(
+                if (showUnscored) "查看已判定样例" else "查看未判定样例",
+                modifier = Modifier.clip(PillShape).clickable { showUnscored = !showUnscored }
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                style = TSmall,
+                color = Brand,
+            )
+        }
         item { PageHead(report) }
         item { ScorePanel(report) }
+        item {
+            Row(
+                Modifier.fillMaxWidth().clip(InnerShape).background(Brand.copy(alpha = 0.07f))
+                    .clickable(onClick = onOpenEvidence)
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("这份报告的证据地图", style = TH2, color = Brand)
+                    Text("逐条查看判据与观察依据", style = TMicro)
+                }
+                Text("↗", fontSize = 21.sp, color = Brand)
+            }
+        }
         // 放在分数下面，不放断言明细之后：门禁失败时最有用的就是「为什么 0 分」，
         // 排到五条断言后面等于让学生滑到底才看见（2026-11-25 挪上来）。
         item { NotesCard(report.notes) }
@@ -100,7 +132,7 @@ fun ReportScreen(
         item { SectionHead("断言明细", "共 ${report.assertions.size} 条") }
         item { AssertionListCard(report.assertions) }
 
-        item { ProcessBanner(report.processMissing) }
+        item { ProcessBanner(report.processMissing, report.countsTowardMastery) }
         plan?.let { item { NextStepCard(it, onOpenTraining, onOpenFeynman) } }
         reminder?.let { item { ReminderEntryCard(it, onOpenReminder) } }
         item { ProvenanceCard(report) }
@@ -111,11 +143,18 @@ fun ReportScreen(
 
 @Composable
 private fun PageHead(r: Report) {
-    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-        Text("ARENA COMPANION", style = TEyebrow)
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier.size(10.dp).clip(PillShape).background(Brand),
+            )
+            Spacer(Modifier.width(8.dp))
+            Text("AGENT ARENA", style = TEyebrow, color = Brand)
+        }
+        Spacer(Modifier.height(8.dp))
         Text("诊断报告", style = TH1)
-        Text("${r.taskId} · ${r.submissionId}", style = TMicro)
-        Text("评测时间 ${r.evaluatedAt}", style = TMicro)
+        Text("每一次尝试，都让下一步更清晰。", style = TSmall)
+        Text("评测时间 · ${r.evaluatedAt}", style = TMicro)
     }
 }
 
@@ -123,25 +162,32 @@ private fun PageHead(r: Report) {
 
 @Composable
 private fun ScorePanel(r: Report) {
-    val tone = ratioTone(r.ratio, r.disqualified, r.voided)
-    SurfaceCard {
+    val tone = if (r.countsTowardMastery) ratioTone(r.ratio, r.disqualified, r.voided) else Ink2
+    SurfaceCard(hero = true) {
+        Text("本次表现", style = TEyebrow, color = Brand)
+        Spacer(Modifier.height(16.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
-            ScoreRing(progress = r.ratio.toFloat(), tint = tone) {
+            ScoreRing(progress = if (r.countsTowardMastery) r.ratio.toFloat() else 0f, tint = tone) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
-                        "%.2f".format(r.ratio),
+                        if (r.countsTowardMastery) "%.2f".format(r.ratio) else "—",
                         fontSize = 27.sp,
                         fontWeight = FontWeight.Bold,
                         color = tone,
                     )
-                    Text("得分率", fontSize = 10.sp, color = Ink3)
+                    Text(if (r.countsTowardMastery) "得分率" else "本次不计分", fontSize = 10.sp, color = Ink3)
                 }
             }
             Spacer(Modifier.width(20.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                MetricLine("有效得分", fmt(r.awarded))
-                MetricLine("权重合计", fmt(r.totalWeight))
-                MetricLine("未获得", fmt(r.lost), tone = Fail)
+                if (r.countsTowardMastery) {
+                    MetricLine("有效得分", fmt(r.awarded))
+                    MetricLine("权重合计", fmt(r.totalWeight))
+                    MetricLine("未获得", fmt(r.lost), tone = Fail)
+                } else {
+                    Text("本次不用于能力评估", style = TSmall, color = Ink2)
+                    Text("不计入掌握度", style = TMicro, color = Ink2)
+                }
             }
         }
 
@@ -158,7 +204,7 @@ private fun ScorePanel(r: Report) {
 
         if (r.disqualified) {
             Spacer(Modifier.height(10.dp))
-            NoteLine("本份已判不合格：命中了 gate 层否定断言", Fail)
+            NoteLine("本份已判不合格：门槛项未通过", Fail)
         }
         if (r.voided) {
             Spacer(Modifier.height(10.dp))
@@ -332,7 +378,7 @@ private fun AssertionItem(a: AssertionRow) {
 
         // 失败项：每条错误模式一句人话。句子由报告下发（数字来自本次证据），
         // 页面不改写、不补句——改写一句就可能把「这一步没做」说成「你不行」。
-        a.notes.forEach { note ->
+        a.notes.takeUnless { a.state == "unscored" }?.forEach { note ->
             Spacer(Modifier.height(8.dp))
             Column(Modifier.padding(start = 18.dp)) {
                 Text(
@@ -347,7 +393,7 @@ private fun AssertionItem(a: AssertionRow) {
             }
         }
 
-        if (a.diffs.isNotEmpty()) {
+        if (a.state != "unscored" && a.diffs.isNotEmpty()) {
             Spacer(Modifier.height(8.dp))
             Column(
                 Modifier
@@ -362,12 +408,12 @@ private fun AssertionItem(a: AssertionRow) {
             }
         }
 
-        a.why?.let {
+        a.why?.takeUnless { a.state == "unscored" }?.let {
             Spacer(Modifier.height(6.dp))
             Text("原因：$it", style = TSmall, modifier = Modifier.padding(start = 18.dp))
         }
 
-        a.note?.let {
+        a.note?.takeUnless { a.state == "unscored" }?.let {
             Spacer(Modifier.height(6.dp))
             Text(it, style = TMicro, modifier = Modifier.padding(start = 18.dp))
         }
@@ -376,7 +422,7 @@ private fun AssertionItem(a: AssertionRow) {
         // 学生读不懂，也会让页面看起来像技术日志。要追 ID 请看报告 JSON。
         Spacer(Modifier.height(6.dp))
         Text(
-            listOfNotNull(stateLabel(a.state), a.skillLabel?.let { "归因 $it" }).joinToString(" · "),
+            listOfNotNull(stateLabel(a.state), a.skillLabel?.takeUnless { a.state == "unscored" }?.let { "归因 $it" }).joinToString(" · "),
             style = TMicro,
             modifier = Modifier.padding(start = 18.dp),
         )
@@ -398,7 +444,10 @@ private fun DiffLine(d: DiffRow) {
 @Composable
 private fun StatusDot(state: String) {
     Box(
-        Modifier.size(8.dp).clip(PillShape).background(stateTone(state)),
+        Modifier.size(8.dp).clip(PillShape).then(
+            if (state == "unscored") Modifier.border(1.dp, stateTone(state), PillShape)
+            else Modifier.background(stateTone(state))
+        ),
     )
 }
 
@@ -419,8 +468,8 @@ private fun WeightChip(weight: Double) {
 // ---------------- 过程材料 / 来源 / 联调 ----------------
 
 @Composable
-private fun ProcessBanner(missing: Boolean) {
-    val tone = if (missing) Fail else Pass
+private fun ProcessBanner(missing: Boolean, countsTowardMastery: Boolean) {
+    val tone = if (missing || !countsTowardMastery) Ink2 else Pass
     Row(
         Modifier
             .fillMaxWidth()
@@ -439,7 +488,7 @@ private fun ProcessBanner(missing: Boolean) {
                 color = tone,
             )
             Text(
-                if (missing) "本份不计入掌握度（分数照给）" else "本份计入掌握度",
+                if (countsTowardMastery) "本份计入掌握度" else "本份不计入掌握度",
                 style = TMicro,
                 color = tone.copy(alpha = 0.85f),
             )
@@ -506,40 +555,30 @@ private fun boldEmphasis(text: String): AnnotatedString = buildAnnotatedString {
 @Composable
 private fun NextStepCard(p: TrainingPlan, onOpen: () -> Unit, onSpeak: () -> Unit) {
     SurfaceCard {
-        Text("下一步", style = TEyebrow)
-        Spacer(Modifier.height(8.dp))
+        Text("继续前进", style = TEyebrow, color = Brand)
+        Spacer(Modifier.height(10.dp))
         when {
             p.hasNext && p.next != null -> {
-                Text("练「${p.next.title}」", style = TH2)
-                Spacer(Modifier.height(6.dp))
+                Text(p.next.title, style = TH2)
+                Spacer(Modifier.height(8.dp))
                 Text(
                     "同一场景的第 ${p.next.difficulty} 档，共 ${p.levelsTotal} 档。练完按同一判据重测这份报告。",
                     style = TSmall,
                 )
-                Spacer(Modifier.height(12.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Row(
-                        modifier = Modifier
-                            .clip(PillShape)
-                            .background(Brand.copy(alpha = 0.08f))
-                            .clickable(onClick = onOpen)
-                            .padding(horizontal = 14.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text("看训练单 →", fontSize = 12.5.sp, color = Brand, fontWeight = FontWeight.Medium)
-                    }
-                    Spacer(Modifier.width(8.dp))
-                    Row(
-                        modifier = Modifier
-                            .clip(PillShape)
-                            .border(1.dp, Line, PillShape)
-                            .clickable(onClick = onSpeak)
-                            .padding(horizontal = 14.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text("复述这题", fontSize = 12.5.sp, color = Ink2, fontWeight = FontWeight.Medium)
-                    }
+                Spacer(Modifier.height(18.dp))
+                Box(
+                    Modifier.fillMaxWidth().height(50.dp)
+                        .clip(InnerShape).background(Brand).clickable(onClick = onOpen),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text("查看训练单  →", fontSize = 14.sp, color = Color.White,
+                        fontWeight = FontWeight.SemiBold)
                 }
+                Spacer(Modifier.height(10.dp))
+                Box(
+                    Modifier.fillMaxWidth().height(40.dp).clickable(onClick = onSpeak),
+                    contentAlignment = Alignment.Center,
+                ) { Text("先复述这题", fontSize = 13.sp, color = Brand, fontWeight = FontWeight.Medium) }
             }
             p.status == "top_of_family" -> {
                 Text("这已是本族最高档", style = TH2)
@@ -610,14 +649,32 @@ private fun ProvenanceCard(r: Report) {
 @Composable
 internal fun SurfaceCard(
     padding: PaddingValues = PaddingValues(CardPad),
+    hero: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    val fill = if (hero) {
+        Modifier.drawWithCache {
+            // 光晕锚在卡片右上方，半径随卡片宽度变化，窄屏不会出现固定像素的硬切边。
+            val halo = Brush.radialGradient(
+                colors = listOf(Color(0xFFDCEBFF), Color(0xFFF6F9FF), CardBg),
+                center = Offset(size.width * .88f, size.height * .02f),
+                radius = size.width * .85f,
+            )
+            onDrawBehind { drawRect(halo) }
+        }
+    } else Modifier.background(CardBg)
     Column(
         Modifier
             .fillMaxWidth()
+            .shadow(
+                elevation = if (hero) 16.dp else 8.dp,
+                shape = CardShape,
+                ambientColor = Ink.copy(alpha = 0.08f),
+                spotColor = Ink.copy(alpha = 0.05f),
+            )
             .clip(CardShape)
-            .background(CardBg)
-            .border(1.dp, Line, CardShape)
+            .then(fill)
+            .border(1.dp, if (hero) Color.White.copy(alpha = .78f) else Line, CardShape)
             .padding(padding),
         content = content,
     )
@@ -648,6 +705,6 @@ private fun EmptyNote(text: String) {
 private fun stateTone(state: String): Color = when (state) {
     "pass" -> Pass
     "fail" -> Fail
-    "blocked" -> Warn
+    "blocked" -> Ink2
     else -> Ink3
 }

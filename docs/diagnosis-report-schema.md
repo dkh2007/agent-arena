@@ -233,6 +233,15 @@ v1 的分母是 6，语义是"缺数据也不缩小分母"，方向正确。但�
 
 schema 只校验"是对象且含 observed/expected"，语义要求写在 YAML 的 `error_pattern_detection.probe` 里。理由：同一种断言的证据形状会随任务演化，把它写死在 schema 里会让 schema 三个月后没法改。
 
+**`observed.call_indices`（2026-12-10 起）**：R3（序列）与 R4（参数）在 `observed` 对象里写一个
+正整数数组，列出**判分器实际检视过的调用编号**，供报告把结论指认到具体一步。
+
+- R3 pass：子序列匹配命中即停，列的是命中的那几次；R3 fail：候选走完才敢判「没重试」，列的是整组候选。
+- R4：列的是逐条对照过 schema 的目标工具调用；只收真实上报的 `call_index`，缺字段就留空、不按位置补。
+- R1（产物）、R2（结果字段）、R5（终态）**不写这个键**——它们的判据不是某一次调用。
+- 消费方是 `arena.evidence_map.from_report()`：它只认这个显式编号，绝不按工具名/顺序推断；
+  没写就如实进 `unlinked_assertion_ids`。
+
 ### 4.2 `title` 与 `pattern_notes`：给学生的两行字（2026-11-24 新增）
 
 ```json

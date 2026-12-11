@@ -168,7 +168,7 @@ def test_bad_input_is_refused(db, kwargs, hint):
 
 
 def test_v11_migration_adds_only_the_new_table(tmp_path):
-    """v10 → v11 只加这一张表；再跑一次是空操作。"""
+    """A 线 v10 → v11 只加这一张表；再跑一次是空操作。"""
     conn = store.connect(tmp_path / "v10.db")
     conn.executescript(store.SCHEMA_SQL_V1 + store.SCHEMA_SQL_V2 + store.SCHEMA_SQL_V3
                        + store.SCHEMA_SQL_V5 + store.SCHEMA_SQL_V6 + store.SCHEMA_SQL_V7
@@ -176,9 +176,9 @@ def test_v11_migration_adds_only_the_new_table(tmp_path):
     conn.execute("PRAGMA user_version = 10")
     conn.commit()
 
-    action = store.migrate(conn)
+    action = store.migrate(conn, target=11)
     assert action["from"] == 10 and action["to"] == 11
     assert action["added_tables"] == ["user_skill_deadlines"]
-    again = store.migrate(conn)
+    again = store.migrate(conn, target=11)
     assert again["added_tables"] == [] and again["from"] == again["to"] == 11
     conn.close()

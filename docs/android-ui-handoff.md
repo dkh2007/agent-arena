@@ -1,5 +1,11 @@
 # Android 前端交接说明
 
+> 2026-12-02 视觉初稿：四页共用浅色视觉参数已更新；卡片、内层容器改用
+> `ContinuousCornerShape`（边与角交接处曲率为零），报告总分卡加入随尺寸定位的
+> 径向光晕，下一步入口改为大触控按钮。任务、分数和文案仍取原有数据模型。
+> 2026-12-02 已修复 Gradle 与 SDK 环境，`assembleDebug` 编译通过。
+> 新版信息架构和新增功能页面见 `docs/android-ui-v2.md`；本文第 2 节以后是旧版四页的交接记录。
+
 > 状态：2026-11-25，四页齐并已逐页走查实拍（诊断报告 / 训练单 / 费曼复述 / 复习提醒）。
 > 目的：后续由他人接手前端时，能在不动判据逻辑的前提下改界面。
 > 判据：读完本文 + 看 `Theme.kt`，能独立加一页且不破坏任何已有数值。
@@ -279,6 +285,8 @@ adb -s 127.0.0.1:5555 exec-out screencap -p > ../docs/images/shot.png
 | 提示（提交后） | 本样例报告是三条：题目到底要几步 / 把期望和实际念一遍 / 这个错法叫什么；展开后逐字对应任务 `scenario`、报告 diffs、**词表 `plain`**（不是 `description`——那是 judge 判定时读的清单，带 `valid_count`、`fixture` 这类内部词）。四条里的「当时现场是什么样」只在报告带 `note` 或 `evidence.extra.why` 时出现——按当前链路（执行器现算）重生成的报告不带这两个字段，所以本样例没有它。**不许为了凑够四条去补一句** |
 
 任何一项对不上，说明改到了数据层，不是改界面。
+
+原生报告演示页可切换到 `assets/sample-report-unscored.json`。此样例由服务端 `unreachable_report()` 生成：五条断言均为 `unscored`，`report_attribution.counts_toward_mastery=false`；页面显示「本次不计分」与「不计入掌握度」，不把 0.00 当成能力得分。APK 的启动入口仍是 `ArenaWebActivity`，此入口只供原生演示页核对。
 
 ## 8. 换技术栈时怎么搬
 

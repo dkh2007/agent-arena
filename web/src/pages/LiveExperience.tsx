@@ -1,0 +1,363 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { PracticeCard, ReportSummary, ReviewQueue } from '../components/ExperiencePanels';
+import { Button, Card, Tag } from '../components/Primitives';
+import { ASSERTION_LABEL, ASSERTION_TONE } from '../components/assertionState';
+import { TaskDeck, type TaskDeckCard } from '../components/TaskDeck';
+import { DiffViewer } from '../components/DiffViewer';
+import { AssertionMark } from '../components/AssertionMark';
+import { VerdictStrip } from '../components/VerdictStrip';
+import { RecallPage } from './RecallPage';
+import '../styles/phosphor.css';
+import {
+  revealHintStep,
+  startPractice,
+  startTransfer,
+  type LiveSessionData,
+  type SessionConfig,
+  type StartedSession,
+} from '../services/arenaApi';
+import type { ScreenRoute } from '../types/arena';
+
+type LiveAssertion = NonNullable<LiveSessionData['report']>['assertions'][number];
+type LiveEvidence = NonNullable<LiveSessionData['evidence']>;
+
+function percent(ratio: number): string {
+  return `${Math.round(ratio * 100)}%`;
+}
+
+const callStatusLabel: Record<string, string> = {
+  success: '成功',
+  error: '失败',
+  timeout: '超时',
+};
+
+function assertionSourceNote(item: LiveEvidence['assertions'][number]): string {
+  if (item.id === 'R1_file_exists' || item.id === 'R2_report_correct') {
+    return '这条判的是产物内容，不指向某一次调用';
+  }
+  if (item.id === 'R5_clean_exit') {
+    return '这条判的是整条轨迹的结束状态，不指向某一次调用';
+  }
+  return '这条判定不指向某一次工具调用';
+}
+
+function evidenceCallStatus(call: LiveEvidence['calls'][number]): string {
+  const label = callStatusLabel[call.status] ?? '状态无数据';
+  return call.http_status == null ? label : `${label} · HTTP ${call.http_status}`;
+}
+
+export const LiveExperience: React.FC<{
+  session: SessionConfig;
+  data: LiveSessionData;
+  route: ScreenRoute;
+  onNavigate: (route: ScreenRoute) => void;
+  onStarted: (started: StartedSession) => void;
+}> = ({ session, data, route, onNavigate, onStarted }) => {
+  const [busy, setBusy] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [revealedHints, setRevealedHints] = useState<Record<number, string>>({});
+  const [skillsOpen, setSkillsOpen] = useState(false);
+  const [expandedAssertionId, setExpandedAssertionId] = useState<string | null>(null);
+  const [expandedCallIndex, setExpandedCallIndex] = useState<number | null>(null);
+  const skillsRef = useRef<HTMLDivElement>(null);
+  const skillsListRef = useRef<HTMLDivElement>(null);
+  const review = data.practice.review ?? data.dashboard.review;
+  const report = data.report;
+  const expandedAssertion = expandedAssertionId
+    ? data.evidence?.assertions.find((item) => item.id === expandedAssertionId)
+    : undefined;
+  const failed = report?.assertions.filter((item) => item.state === 'fail') ?? [];
+  const blocked = report?.assertions.filter((item) => item.state === 'blocked') ?? [];
+  const unscored = report?.assertions.filter((item) => item.state === 'unscored') ?? [];
+  const passed = report?.assertions.filter((item) => item.state === 'pass') ?? [];
+  const hasJudgment = failed.length + blocked.length + unscored.length + passed.length > 0;
+  // 两种“没判”不能合并成“未判定”：blocked 是流程没跑完（可归因），
+  // unscored 是平台缺证据（禁止归因）。分开数、分开写。
+  const resultLine = [
+    failed.length ? `${failed.length} 项未通过` : '',
+    blocked.length ? `${blocked.length} 项没跑完` : '',
+    unscored.length ? `${unscored.length} 项证据不足` : '',
+  ].filter(Boolean).join('，') || (passed.length ? '全部通过' : '暂无判定结果');
+  const issueGroups = ([
+    { state: 'fail' as const, label: '未通过', items: failed },
+    { state: 'blocked' as const, label: '没跑完', items: blocked },
+    { state: 'unscored' as const, label: '证据不足', items: unscored },
+  ]).filter((group) => group.items.length > 0);
+  const reviewCount = review?.today.length ?? 0;
+  const sessionUrl = `${session.baseUrl.replace(/\/$/, '')}/s/${encodeURIComponent(session.token)}`;
+  const reviewCards: TaskDeckCard[] = reviewCount ? review!.today.map((item, index) => ({
+    id: index === 0 ? 'today' : `review-${item.review_id}`,
+    tone: index === 0 ? 'today' : 'review',
+    label: index === 0 ? '今天' : index === 1 ? '复习' : `复习 ${index + 1}`,
+    status: item.overdue_text,
+    title: item.task_title ?? item.skill,
+    subtitle: item.task_title ? `${item.kind_label} · ${item.skill}` : item.kind_label,
+    action: '查看复习',
+    onAction: () => onNavigate('reminder'),
+  })) : [{
+    id: 'today', tone: 'today', label: '今天', status: report ? (data.practice.next ? '下一题' : '可继续练习') : '进行中',
+    title: report ? (data.practice.next?.title ?? '当前题目暂无下一档') : '继续当前题目',
+    action: report ? (data.practice.next ? '前往练习' : '浏览题库') : '继续做题',
+    onAction: () => report ? onNavigate(data.practice.next ? 'journey' : 'catalog') : onNavigate('workspace'),
+  }];
+  const homeCards: TaskDeckCard[] = [
+    reviewCards[0],
+    ...(report ? [{ id: 'past', tone: 'past' as const, label: '上次', metric: report.score.voided || !hasJudgment ? undefined : percent(report.score.ratio), status: report.score.voided ? '本次不计分' : !hasJudgment ? '无判定结果' : report.report_attribution?.counts_toward_mastery === false ? '不计入掌握度' : undefined, title: report.score.voided ? '结果已作废' : report.score.disqualified ? '结果不合格' : '练习结果', subtitle: report.score.voided ? '本次结果不计入成绩' : resultLine, action: '查看报告', onAction: () => onNavigate('report') }] : []),
+    ...reviewCards.slice(1),
+    ...(data.practice.next && reviewCount ? [{ id: 'next', tone: 'next' as const, label: '接下来', title: data.practice.next.title, action: '查看题目', onAction: () => onNavigate('journey') }] : []),
+    ...(data.transfer?.candidate ? [{ id: 'transfer', tone: 'transfer' as const, label: '换题', title: data.transfer.candidate.title, action: '查看题目', onAction: () => onNavigate('transfer') }] : []),
+  ];
+
+  const run = async (action: () => Promise<StartedSession>) => {
+    setBusy(true);
+    setActionError(null);
+    try {
+      const result = await action();
+      // 新会话和旧会话是同一个人，但报告、复习和“下一步”都挂在会话上；
+      // 不切过去的话，学生做完新题回来仍看到旧会话，报告永远不出现。
+      onStarted(result);
+    } catch (error) {
+      setActionError(error instanceof Error ? error.message : '领取失败');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const reveal = async (level: number) => {
+    setBusy(true);
+    setActionError(null);
+    try {
+      const result = await revealHintStep(session, level);
+      setRevealedHints((previous) => ({ ...previous, [result.level]: result.text }));
+    } catch (error) {
+      setActionError(error instanceof Error ? error.message : '领取提示失败');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const actionFeedback = actionError && <p role="alert" className="live-feedback live-feedback--error">{actionError}</p>;
+
+  // 展开「掌握情况」时，内容会从按钮下方长出来，而 fixed 底栏盖住列表；
+  // 用户得自己往下滑。等展开动画基本结束后，只滚“刚好够”的距离，把整块折进底栏上方。
+  useEffect(() => {
+    if (!skillsOpen) return;
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const timer = window.setTimeout(() => {
+      const section = skillsRef.current;
+      const list = skillsListRef.current;
+      if (!section || !list || !section.classList.contains('is-open')) return;
+      const summary = section.querySelector<HTMLElement>('.live-disclosure__summary');
+      if (!summary) return;
+      const nav = document.querySelector<HTMLElement>('.apple-bottom-nav-wrap');
+      const navTop = nav ? nav.getBoundingClientRect().top : window.innerHeight - 84;
+      const finalBottom = section.getBoundingClientRect().top + summary.offsetHeight + list.scrollHeight + 12;
+      const overflow = finalBottom + 12 - navTop;
+      if (overflow <= 0) return;
+      window.scrollBy({ top: overflow, behavior: reduced ? 'auto' : 'smooth' });
+    }, reduced ? 0 : 260);
+    return () => window.clearTimeout(timer);
+  }, [skillsOpen]);
+
+  useEffect(() => {
+    if (route !== 'evidence' || !data.evidence?.trace_available) return;
+    const firstCallIndex = expandedAssertion?.call_indices[0];
+    if (firstCallIndex == null) return;
+    const frame = window.requestAnimationFrame(() => {
+      document.getElementById(`evidence-call-${firstCallIndex}`)?.scrollIntoView({ block: 'nearest' });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [expandedAssertion, route, data.evidence]);
+
+  if (route === 'home') return <div className="live-stack live-dashboard">
+    <TaskDeck cards={homeCards} />
+    {data.dashboard.skill_states.length > 0 && <div ref={skillsRef} className={`live-disclosure${skillsOpen ? ' is-open' : ''}`}>
+      <button type="button" className="live-disclosure__summary" aria-expanded={skillsOpen} aria-controls="home-skill-list" onClick={() => setSkillsOpen((open) => !open)}>
+        <span>掌握情况</span>
+        <span className="live-disclosure__meta">{data.dashboard.skill_states.length} 项 <ChevronIcon /></span>
+      </button>
+      <div id="home-skill-list" className="live-disclosure__clip" aria-hidden={!skillsOpen}>
+        <div ref={skillsListRef} className="live-skill-list">{data.dashboard.skill_states.map((skill) => <div key={skill.skill_id}><span>{skill.name}</span><strong>{percent(skill.p_raw)}</strong></div>)}</div>
+      </div>
+    </div>}
+  </div>;
+
+  if (route === 'report') return <div className="live-stack phosphor">
+    <header className="live-page-header"><h1>报告</h1></header>
+    {!report ? <Card className="live-empty"><h2>还没有报告</h2><p>完成这道题后再来看。</p><Button onClick={() => onNavigate('workspace')}>继续做题</Button></Card> : <>
+      <ReportSummary
+        score={report.score.voided || !hasJudgment ? '—' : percent(report.score.ratio)}
+        scoreLabel={report.score.voided ? '本次不计分' : hasJudgment ? '本次得分' : '暂无判定结果'}
+        result={report.score.voided ? '本次结果已作废' : report.score.disqualified ? '本次结果不合格' : resultLine}
+      />
+      {report.report_attribution?.counts_toward_mastery === false &&
+        <p className="live-feedback" role="status">本次结果不计入掌握度，不能仅凭这次分数判断能力。</p>}
+      <VerdictStrip assertions={report.assertions} />
+      {issueGroups.map((group) => <section key={group.state} className="live-report-section">
+        <h2>{group.label}</h2>
+        <div className="live-issue-list">{group.items.map((item) => <details key={item.id} className="live-issue">
+          <summary><AssertionMark state={item.state} size={20} /><span className="live-issue__title">{item.title}</span><ChevronIcon /></summary>
+          <div className="live-issue__detail">
+            {group.state === 'unscored'
+              ? <p>这一项这次没判——缺的是证据，不是你会不会。</p>
+              : <>
+                {group.state === 'blocked' && <p>这一项没跑完，请结合本次记录查看原因。</p>}
+                {item.pattern_notes?.map((note, index) => <p key={index}>{note.text}</p>)}
+                <DiffViewer diffs={item.evidence?.extra?.diffs} fieldLabels={report.display_labels?.fields ?? {}} />
+              </>}
+          </div>
+        </details>)}</div>
+      </section>)}
+      {passed.length > 0 && <details className="live-disclosure live-passed"><summary><span>已通过 {passed.length} 项</span><ChevronIcon /></summary>
+        <ul>{passed.map((item) => <li key={item.id}>{item.title}</li>)}</ul>
+      </details>}
+      <div className="live-footer-links"><button type="button" onClick={() => onNavigate('evidence')}>查看练习过程 <span aria-hidden="true">→</span></button>
+        <a href={`${sessionUrl}/report`} target="_blank" rel="noreferrer">完整报告 <span aria-hidden="true">↗</span></a></div>
+    </>}
+  </div>;
+
+  if (route === 'journey') return <div className="live-stack">
+    <header className="live-page-header"><h1>练习</h1></header>
+    {report ? data.practice.next ? <PracticeCard label="下一题" title={data.practice.next.title}>
+      <Button disabled={busy} onClick={() => run(() => startPractice(session, { kind: 'next' }))}>开始练习 <span aria-hidden="true">→</span></Button>
+    </PracticeCard> : <Card className="live-empty"><h2>当前题目暂无下一档</h2><Button onClick={() => onNavigate('catalog')}>浏览题库 <span aria-hidden="true">→</span></Button></Card>
+      : <PracticeCard title="继续当前题目"><Button onClick={() => onNavigate('workspace')}>继续做题 <span aria-hidden="true">→</span></Button></PracticeCard>}
+    {reviewCount > 0 && <button className="live-quiet-row" type="button" onClick={() => onNavigate('reminder')}><span>今日复习</span><strong>{reviewCount} 项</strong><ArrowIcon /></button>}
+    <button className="live-quiet-row" type="button" onClick={() => onNavigate('catalog')}><span>浏览全部题目</span><ArrowIcon /></button>
+    {(data.transfer?.candidate || report || data.hints?.levels.some((item) => item.available)) && <details className="live-disclosure live-more">
+      <summary><span>更多方式</span><ChevronIcon /></summary>
+      <div className="live-more__items">
+        {!report && data.hints?.levels.some((item) => item.available) && <button type="button" onClick={() => onNavigate('hints')}>查看提示 <ArrowIcon /></button>}
+        {data.transfer?.candidate && <button type="button" onClick={() => onNavigate('transfer')}>换题试试 <ArrowIcon /></button>}
+        {report && <button type="button" onClick={() => onNavigate('feynman')}>复盘思路 <ArrowIcon /></button>}
+      </div>
+    </details>}
+    {(!data.hints || !data.transfer) && <p className="live-feedback" role="status">部分练习方式暂不可用，请稍后重新打开页面。</p>}
+    {actionFeedback}
+  </div>;
+
+  if (route === 'training') return <div className="live-stack">
+    <header className="live-page-header"><h1>下一题</h1><Button variant="secondary" onClick={() => onNavigate('journey')}>返回</Button></header>
+    {data.practice.next ? <Card className="live-next-card"><span className="live-eyebrow">接下来</span><h2>{data.practice.next.title}</h2>
+      <Button disabled={busy} onClick={() => run(() => startPractice(session, { kind: 'next' }))}>开始练习 <span aria-hidden="true">→</span></Button>
+    </Card> : <Card className="live-empty"><h2>还没有下一题</h2><p>{report ? '试试其他练习方式。' : '先完成手上的题目。'}</p></Card>}
+    {actionFeedback}
+  </div>;
+
+  if (route === 'reminder') return <div className="live-stack">
+    <header className="live-page-header"><h1>复习</h1></header>
+    {!review ? <Card className="live-empty"><h2>复习数据暂不可用</h2><p>稍后重新打开页面查看。</p></Card> : review.empty ? <Card className="live-empty"><h2>{review.headline}</h2><p>去练习新题目，积累复习内容吧。</p><Button onClick={() => onNavigate('journey')}>去练习 <span aria-hidden="true">→</span></Button></Card> :
+      <ReviewQueue
+        tasks={review.today.map((item) => ({
+          id: item.review_id,
+          title: item.task_title ?? item.skill,
+          due: item.overdue_text,
+          available: !!item.task_id,
+        }))}
+        busy={busy}
+        onStart={(id) => run(() => startPractice(session, { kind: 'review', review_id: id }))}
+      />}
+    {actionFeedback}
+  </div>;
+
+  if (route === 'evidence') return <div className="live-stack">
+    <header className="page-heading"><h1>证据与轨迹</h1><Button variant="secondary" onClick={() => onNavigate('report')}>返回报告</Button></header>
+    {!data.evidence ? <Card><h2>证据地图暂不可用</h2><p>报告已生成，但当前无法读取证据地图，请稍后重试。</p></Card> : <>
+      <Card><h2>工具调用 · {data.evidence.calls.length} 步</h2>
+        {!data.evidence.trace_available && <p>这份报告没有完整、可信的调用轨迹。</p>}
+        <div className="live-skill-list evidence-call-list">{data.evidence.calls.map((call) => {
+          const reviewedBy = data.evidence!.assertions.filter((item) => item.call_indices.includes(call.call_index));
+          const isExpanded = expandedCallIndex === call.call_index;
+          const isLinked = !!data.evidence!.trace_available && !!expandedAssertion?.call_indices.includes(call.call_index);
+          return <div
+            id={`evidence-call-${call.call_index}`}
+            key={call.call_index}
+            className={`evidence-call${isLinked ? ' is-linked' : ''}${isExpanded ? ' is-expanded' : ''}`}
+          >
+            <button
+              type="button"
+              className="evidence-call__button"
+              aria-expanded={isExpanded}
+              aria-controls={`evidence-call-assertions-${call.call_index}`}
+              onClick={() => setExpandedCallIndex((current) => current === call.call_index ? null : call.call_index)}
+            >
+              <span className="evidence-call__name">
+                <span>第 {call.call_index} 步 · {call.name}</span>
+                <small>{reviewedBy.length ? `${reviewedBy.length} 条判定检视了这一步` : '查看判定关联'}</small>
+              </span>
+              <span className="evidence-call__status">
+                <Tag tone={call.status === 'success' ? 'pass' : 'warn'}>{evidenceCallStatus(call)}</Tag>
+                <ChevronIcon />
+              </span>
+            </button>
+            {isExpanded && <div id={`evidence-call-assertions-${call.call_index}`} className="evidence-call__assertions">
+              <p>{reviewedBy.length ? '被这些断言用于判定：' : '没有带调用编号的断言引用这一步。'}</p>
+              {reviewedBy.length > 0 && <ul>{reviewedBy.map((item) => <li key={item.id}>
+                <div><code>{item.id}</code><span>{item.title}</span></div>
+                <Tag tone={ASSERTION_TONE[item.state]}>{ASSERTION_LABEL[item.state]}</Tag>
+              </li>)}</ul>}
+            </div>}
+          </div>;
+        })}</div>
+      </Card>
+      {data.evidence.assertions.map((item) => {
+        const isExpanded = expandedAssertionId === item.id;
+        const linkedCalls = item.call_indices.map((callIndex) => ({
+          callIndex,
+          call: data.evidence!.calls.find((candidate) => candidate.call_index === callIndex),
+        }));
+        return <Card key={item.id} className="evidence-assertion">
+          <div className="live-row"><h2>{item.title}</h2><Tag tone={ASSERTION_TONE[item.state]}>{ASSERTION_LABEL[item.state]}</Tag></div>
+          {item.state === 'unscored'
+            ? <p>这项缺少可判定的证据，不作错误归因。</p>
+            : data.evidence!.trace_available && (item.call_indices.length > 0 ? <>
+              <button
+                type="button"
+                className="evidence-assertion__toggle"
+                aria-expanded={isExpanded}
+                aria-controls={`evidence-assertion-calls-${item.id}`}
+                onClick={() => setExpandedAssertionId((current) => current === item.id ? null : item.id)}
+              >
+                <span>关联调用：第 {item.call_indices.join('、')} 步</span>
+                <span>{isExpanded ? '收起' : '查看调用'} <ChevronIcon /></span>
+              </button>
+              {isExpanded && <div id={`evidence-assertion-calls-${item.id}`} className="evidence-assertion__calls">
+                <p>这条判定实际检视了：</p>
+                <ul>{linkedCalls.map(({ callIndex, call }) => <li key={callIndex}>
+                  <span><strong>第 {callIndex} 步</strong><code>{call?.name ?? '调用详情未包含在报告中'}</code></span>
+                  {call && <span>{evidenceCallStatus(call)}</span>}
+                </li>)}</ul>
+              </div>}
+            </> : <p className="evidence-assertion__source">{assertionSourceNote(item)}</p>)}
+        </Card>;
+      })}
+    </>}
+  </div>;
+
+  if (route === 'hints') return <div className="live-stack">
+    <header className="page-heading"><h1>渐进提示</h1><Button variant="secondary" onClick={() => onNavigate('journey')}>返回</Button></header>
+    {!data.hints && <Card><h2>提示数据暂不可用</h2><p>稍后重新打开页面查看。</p></Card>}
+    {data.hints?.levels.map((item) => <Card key={item.level}>
+      <div className="live-row"><h2>第 {item.level} 级提示</h2><Tag tone={item.used || revealedHints[item.level] ? 'pass' : 'neutral'}>{item.used || revealedHints[item.level] ? '已领取' : '未领取'}</Tag></div>
+      {revealedHints[item.level] ? <p>{revealedHints[item.level]}</p> : <Button variant="secondary" disabled={busy || !item.available || (item.level > 1 && !data.hints?.levels.some((previous) => previous.level === item.level - 1 && (previous.used || !!revealedHints[previous.level])))} onClick={() => reveal(item.level)}>
+        {!item.available ? '这道题暂无提示' : item.level > 1 && !data.hints?.levels.some((previous) => previous.level === item.level - 1 && (previous.used || !!revealedHints[previous.level])) ? '请先领取上一级' : item.used ? '查看已领取的提示' : '领取提示'}
+      </Button>}
+    </Card>)}
+    {actionError && <p role="alert" className="live-feedback live-feedback--error">{actionError}</p>}
+  </div>;
+
+  if (route === 'transfer') return <div className="live-stack">
+    <header className="live-page-header"><h1>换题试试</h1><Button variant="secondary" onClick={() => onNavigate('journey')}>返回</Button></header>
+    <Card className="live-next-card"><span className="live-eyebrow">新题型</span><h2>{!data.transfer ? '换题数据暂不可用' : data.transfer.candidate?.title ?? '暂时没有合适的题目'}</h2>
+      {data.transfer?.candidate && <Button disabled={busy} onClick={() => run(() => startTransfer(session))}>开始练习 <span aria-hidden="true">→</span></Button>}
+    </Card>
+    {actionFeedback}
+  </div>;
+
+  if (route === 'feynman') return <RecallPage session={session} onBack={() => onNavigate('journey')} />;
+
+  return null;
+};
+
+export const ArrowIcon = () => <svg className="live-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6" /></svg>;
+export const ChevronIcon = () => <svg className="live-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m8 10 4 4 4-4" /></svg>;

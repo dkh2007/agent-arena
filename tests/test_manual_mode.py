@@ -264,6 +264,17 @@ def test_the_runner_is_one_ascii_file_with_the_link_inside(env):
     assert body.count("#PS_BEGIN") == 2, "自解压标记应恰好出现两次（命令里一次、正文开头一次）"
 
 
+def test_runner_treats_request_host_as_data():
+    # The Host header is request-controlled and becomes part of a downloaded script.
+    hostile = 'http://host"; Write-Output injected; #'
+    script = hosting.render_runner_bat("safe-token", hostile)
+    assert "$Base = 'http://host\"; Write-Output injected; #/s/safe-token'" in script
+    assert '$Base = "http://host' not in script
+
+    quoted = hosting.render_runner_bat("safe-token", "http://exa'mple")
+    assert "$Base = 'http://exa''mple/s/safe-token'" in quoted
+
+
 def test_both_routes_are_reachable_from_the_pages_themselves(env):
     """两条路要能从**页面上点到**，不是只有知道地址的人能用。
 

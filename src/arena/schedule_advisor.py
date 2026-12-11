@@ -15,7 +15,7 @@
 | 掌握度缺口 `1-P` | `mastery.replay()`（`submissions.diagnosis`） | **有**。排程只需要"现在这一刻的 P"，走重放；v2 已有 `mastery_snapshots` 缓存（B-07c），但本层刻意不读它，避免把缓存当权威 |
 | 遗忘风险 `1-R` | py-fsrs `get_card_retrievability(card, at)` | **有**。卡片在 `user_skill_states`，R 由 (stability, 距上次复习天数) 给出 |
 | 错误热度 | `submissions.detected_patterns` × `error_patterns.mapped_skill_ids` | **有**。窗口内"这次提交有没有该技能相关错误"计数 |
-| 项目截止 | `user_skill_deadlines`（v11，`{skill_id: 最早截止}`） | **有表、通常为空**。B-09b ① 落了数据形状；录入口还没有（等前端），所以真实库里基本是 0 行 ⇒ 仍然弃权 |
+| 项目截止 | `user_skill_deadlines`（本仓库 v13，`{skill_id: 最早截止}`） | **有表、通常为空**。B-09b ① 落了数据形状；录入口还没有（等前端），所以真实库里基本是 0 行 ⇒ 仍然弃权 |
 
 所以**截止因子平时是"弃权"状态**：它会出现在每条理由里，并明写「没有这项数据」，
 但**不参与打分**（权重整批退出）。**不编一个假的截止日期**，也不用"没截止=不紧急"去顶

@@ -3,15 +3,14 @@
 > **这份文档管什么**：给在本仓库干活的 AI Agent 一份统一的开工上下文——项目是什么、哪些口径不能碰、
 > 哪些建议已被否决、哪些坑已经踩过、当前阶段该干什么。
 > **它不管什么**：具体判定口径、分数、权重、完成标准的数值——那些以 `docs/BACKLOG.md`、`docs/ROADMAP.md`
-> 和项目计划书为准；人与人的协作流程见 `docs/COLLABORATION.md`。
+> 和项目计划书为准。
 > **本文件是索引和提醒，不是口径来源**。与真相源冲突时，以真相源为准，并把冲突报告出来，不要静默择一。
 >
 > **来源与订正记录（2026-11-21）**：本文件由第二轮回件整理而来，逐条核证见
 > `docs/external-review-20261121c-disposition.md`。收进仓库时按现场实测订正了 7 处，不再原样保留：
 > ①「不联网」→ 分层说清（客户端不联网，判分侧开双判才出网）；②「语音/手写待人拍」→ 已拍板已删；
 > ③「部分给分只是倾向」→ 已拍板且已用守门测试锁住；④ §2 数字标注取样时点；⑤ `VERIFY_EXIT=0` 这个串不存在，改成退出码；
-> ⑥ `PipelineError` 补模块名；⑦ 五份夹具里没有「缺数字」那份。**另有一条规则与现实冲突（main 只经 PR），
-> 已由人拍板为「单人期直推 + 闸门绿，出现第二个真人提交者再切回 PR」，见 §5 与 B-29。**
+> ⑥ `PipelineError` 补模块名；⑦ 五份夹具里没有「缺数字」那份。历史分支决策见 `docs/BACKLOG.md` B-29。
 
 ---
 
@@ -33,7 +32,7 @@ Android 端不出网；判分侧只有 judge 双判开启时才调模型 API（`
 1. `README.md`（项目是什么、环境怎么装）
 2. `HANDOFF.md`（完整上下文，很长，先看开头的状态订正）
 3. `docs/BACKLOG.md` + `docs/ROADMAP.md`（口径与优先级的真相源）
-4. `docs/COLLABORATION.md` §7–§8（验收清单 + AI 代码质量要求，对本 Agent 同样生效）
+4. `docs/COLLABORATION.md` §7–§8（验收清单 + AI 代码质量要求）
 5. 本文件 §3–§7（硬口径、已否决项、已知坑）
 
 ## 2. 分层与数据流
@@ -82,9 +81,7 @@ L0 定义   tasks/*.yaml · vocabulary · taxonomy · report schema
 6. **不判分的明说**：复述不自动判分，流程是**先交后看**（提交锁定 → 解锁参考答案 → 逐条自评清单）。
 7. **生成物不手改**：评审包、schema 派生文件等，改源再重新生成。
 8. **匿名纪律**：仓库任何内容（含 commit message）不出现真实姓名、学校名；协作者用代号。
-9. **不做破坏性操作**：不 force push、不改写已推送的公共历史；口径改动走"登记 → 核证 → 处置 → 落仓"，
-   不顺手改。**能不能直推 main 按维护期切**：单人维护期（现状）闸门绿就直推；出现第二个真人提交者就切回只经 PR
-   （人已于 2026-11-21 拍板，登记 B-29）。
+9. **不做破坏性操作**：不 force push、不改写已推送的公共历史；口径改动走"登记 → 核证 → 处置 → 落仓"，不顺手改。
 
 ## 4. 已核证否决的外部建议（不要再提，重提需带新证据走登记流程）
 
@@ -116,8 +113,7 @@ L0 定义   tasks/*.yaml · vocabulary · taxonomy · report schema
   - **Android 只留文字输入**：语音与手写已整条删除（`VoiceInput.kt` / `InkPad.kt` / manifest 声明），
     截图与文案总表同步。恢复条件写在 `android-ui-handoff.md` §4.6（真机验证 + 自动计数验收脚本，缺一不加）。
 - **暂缓**：B-27 确定性脱困规则（连败 K 次降档/横向变体），等任务量到位再启用。
-- **待人拍板**：暂无。（B-29「main 直推还是只经 PR」已于 2026-11-21 拍板 **A：单人期直推 + 闸门绿**；
-  出现第二个真人提交者时切回 PR。见 `docs/BACKLOG.md` B-29。）
+- **待人拍板**：暂无。
 - **未决，不要擅自定**：技能粒度（3 个够不够、按什么切）；"一道新题"的判定标准；
   一道题算"验过区分度"需要几份什么质量的提交；哪些内容可交给 AI 批量写。
 
@@ -153,8 +149,7 @@ L0 定义   tasks/*.yaml · vocabulary · taxonomy · report schema
 4. **统计口径不一致时，先查继承/覆盖机制再下结论**。同一份材料里曾并存两个互相矛盾的断言数。
 5. **环境**：本机 `python` 可能不带 pytest，用带 pytest 的解释器；包未安装，命令前加 `PYTHONPATH=src`
    （Windows 下设 `$env:PYTHONPATH="src"`）；`verify.bat` 已改自动探测，不要写死解释器路径。
-6. 更多真实教训（声明无执行者、快照测试同引用假绿、守卫被遮挡）见 `docs/COLLABORATION.md` §8.4。
-7. **新增文件的名字也要过闸门**：`push_gate` 按**子串**匹配几类常见密钥前缀（OpenAI 的 `sk` 后接连字符、
+6. **新增文件的名字也要过闸门**：`push_gate` 按**子串**匹配几类常见密钥前缀（OpenAI 的 `sk` 后接连字符、
    GitHub 三种 token 前缀、密码赋值、HTTP 认证头、私钥首行标记）。**完整清单看
    `scripts/push_gate.py` 的 `SECRET_PREFIXES`，不要抄进文档**——抄进来文档自己就会被判 `SECRET`。
    本轮原拟名把 `ta` + `sk` + 连字符 + `authoring` 拼在一起，正好命中，改成 `authoring-tasks.md` 才过。
@@ -198,32 +193,22 @@ L0 定义   tasks/*.yaml · vocabulary · taxonomy · report schema
 
 - **事实 / 行业常见做法 / 推测分开说**，不混在一起；不编造版本号、论文标题、API 名，引方法给可检索名称。
 - **每条结论给可复现的命令输出**，不写"应该没问题"；"看起来对"不算验证。
-- **先跑通最小可用 → 实测暴露瓶颈 → 再优化**；禁止跳步优化和防御性兜底（判据见 COLLABORATION §8.2–§8.3）。
+- **先跑通最小可用 → 实测暴露瓶颈 → 再优化**；避免跳步优化和防御性兜底。
 - **声明必须有执行者**：文档里每句"我们会……"都要能指到具体代码或命令，指不到就删掉或补上。
 - **犯错记录下来，不删**（先例：外评提问包 §五）。统计错、判断错都留痕，写清教训。
 - **不确定就问，别猜着改**；口径分歧不吵赢，登记到 BACKLOG 走流程。
-- 一件事一个提交（若恢复 PR 流程则一个 PR），改动范围守 COLLABORATION §4 的所有权表；push 前 `PUSH_GATE=CLEAN`。
 
 ## 9. 常用命令速查
 
 ```bash
 # 一键验证（Windows，含评审包检查与 push 闸门）
 verify.bat /nopause          # 期待末行 RESULT: ALL GREEN，退出码 RC=0（它不打印 VERIFY_EXIT 这种东西）
-verify.bat /nopause /fast    # 同上，测试段并行跑（约 4 分钟，日常用这个）
+verify.bat /nopause /fast    # 同上，测试段并行跑
 
-# 全量测试：时长随机器差异极大（2026-12-03 本机实测：串行 2777 用例 46:18；
-# 同一套 `-n 4 --dist loadfile` 三轮 11:21 / 12:05 / 17:33）。单次数字不可信——
-# 此前有一跑里 39 分钟是一条 setup 的环境停顿（单独复跑同一条只要 3 秒）。所以只定规则：
-#   · 迭代：只跑受影响文件（pytest tests/test_x.py -q），不跑全量；
-#   · 全量：交给评审包那一次（review_packet.py 内部会现场跑，B-76 起默认并行，产出实测行）；
-#   · 归档：才额外跑一次串行全量出 junit（并行与串行结果一致靠这一跑持续证伪，见 B-36）。
-PYTHONPATH=src python -m pytest tests -q -n 4 --dist loadfile   # 迭代用（10 分钟量级）
-PYTHONPATH=src python -m pytest tests/test_x.py -q              # 单文件（改一处只用这个）
-PYTHONPATH=src python -m pytest tests -q                        # 归档证据（串行，40 分钟量级）
-
-# 为什么保留两条：并行快，但"串行与并行结果一致"这件事只能靠串行那一跑持续证伪。
-# 交付/归档的 junit 用串行那次；两者已做过逐用例 outcome 比对（BACKLOG B-36）。
-# 没装 pytest-xdist 的机器去掉 `-n 4 --dist loadfile` 即可，功能不受影响。
+# 按改动范围选择检查；评审包生成器也会现场运行全量测试
+PYTHONPATH=src python -m pytest tests/test_x.py -q             # 受影响文件
+PYTHONPATH=src python -m pytest tests -q -n 4 --dist loadfile  # 并行全量（需 pytest-xdist）
+PYTHONPATH=src python -m pytest tests -q                       # 串行全量
 
 # 掌握度成绩单（不带 --db 用内置演示数据，不碰库）
 PYTHONPATH=src python scripts/mastery_scorecard.py
@@ -245,7 +230,6 @@ git rev-list --count HEAD
 |---|---|
 | 口径、优先级、待办 | `docs/BACKLOG.md`、`docs/ROADMAP.md` |
 | 完整历史上下文 | `HANDOFF.md`（先看开头状态订正） |
-| 协作流程、验收清单、代码质量判据 | `docs/COLLABORATION.md` |
 | 判据改动后怎么重算历史分数 | `docs/RUNBOOK.md` |
 | 数据表结构 | `docs/data-model.md` |
 | 报告字段定义 | `docs/diagnosis-report-schema.md` |

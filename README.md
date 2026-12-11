@@ -29,6 +29,10 @@ copy .env.example .env        # 填入 API key，勿提交 .env
 （做题 / 刷题区 / 报告 / 掌握度 / 复习 / 用户须知 + 一条已交卷的演示报告），
 点左侧栏就能在六页之间走；左栏底下还有一个「换配色」，在蓝白与粉白之间切，选择记在浏览器本地。
 
+`web/dist` 已构建时，脚本还会打开 React 工作台 `/s/<token>/app`：它从路径读 Token 自动连接，
+展示真实概览、报告、复习、证据与提示；领取下一题后会切到新会话，从做题页回来自动刷新。
+构建方式与手机联调见 [`web/README.md`](web/README.md)。
+
 **刷题区**（`/s/<token>/problems`）是按知识点分的题库，格局照用户给的洛谷参考：
 左边导航、中间按板块列题、右边一窄栏放「今天要做的 / 我的进度 / 怎么用」。
 每个板块是一张带彩色头条的卡（三组板块色只是**分类标识**，不表示状态），
@@ -47,6 +51,7 @@ copy .env.example .env        # 填入 API key，勿提交 .env
 python scripts/preview.py              # 同一件事，命令行版
 python scripts/preview.py --no-demo    # 不预交演示答卷（报告页会空着）
 python scripts/preview.py --no-open    # 只打印地址，不起浏览器
+python scripts/preview.py --host 0.0.0.0   # 手机真机联调：另印局域网地址
 ```
 
 三条口径：
@@ -96,6 +101,18 @@ curl -s -X POST http://127.0.0.1:8765/tools/fetch_orders \
 - `--show-trace` **不给返回体**，只给请求参数与状态码。返回里有几行、合计多少正是要你自己
   发现的东西——给了它，「发现异常」就退化成「读一段字」；
 - 分层提示按钮还没做：它涉及「看提示要不要在掌握度上降权」，见 `docs/BACKLOG.md` B-32。
+
+后端已提供练习领取、复习作答、证据地图、分层提示、陌生变体验证、本人数据汇总和管理端任务质量接口。
+路由、JSON 形状与当前内容覆盖范围见 [`docs/learner-backend-plan.md`](docs/learner-backend-plan.md)；
+Android 已有可编译的新版界面初稿，涵盖概览、证据地图、提示、迁移验证与作者质量预览；
+页面结构、视觉规则和接口对应见 [`docs/android-ui-v2.md`](docs/android-ui-v2.md)。
+Android 原生页尚未接线；可用的 React 工作台走同一组 HTTP 接口。
+`web/` 是 React/Vite 工作台：后端直接托管 `web/dist`，`python scripts/preview.py` 会打印
+`/s/<token>/app` 并从路径读 Token 自动连接；前端连接真实数据后不再回退到离线样例。
+构建、开发模式与手机联调见 [`web/README.md`](web/README.md)。
+Windows PowerShell 请先 `cd <仓库根目录>`，
+执行 `$env:PYTHONPATH='src'`，再运行
+`.\.venv\Scripts\python.exe -m arena.submission_api --db arena.db --admin-token local-dev-token`。
 
 ## 没有 agent 的 AI 也能做完（粘贴版 / 双击版）
 
@@ -175,6 +192,8 @@ Android 提醒页（`ReminderScreen.kt`）只摆位置：顺序就是这份 JSON
 
 **给 AI Agent 的开工上下文先读 `docs/agent-guide.md`**（硬口径、已否决的外部建议、已知坑、当前该干什么）。
 
+协作规范见 `docs/COLLABORATION.md`；开 PR 时的验收清单由 `.github/pull_request_template.md` 自动带出。
+
 ### 改完代码，一条命令（`go.bat`）
 
 ```bat
@@ -201,13 +220,7 @@ git bash / macOS / CI 里等价的是 `python scripts/one.py [stage]`；`go.bat 
 要重建就由重建过程跑那一次），以及**按失败代价排序**（秒级的闸门排最前，别等十几分钟才发现推不了）。
 日志每轮落在 `logs/one-<时间戳>.log`（已 gitignore，里面含本机绝对路径）。
 
-见 `docs/COLLABORATION.md`（协作规范 v2）：小步迭代，一步一验；`feat/*` 短命分支 + PR 是**两人协作期**的流程。
-两人协作的分支/提交/合并/验收规则、文件所有权表、AI 代码质量清单都在那里；开 PR 时模板会自动带出验收清单。
 交接说明见 `HANDOFF.md`，润色范围见 `docs/peer-brief-mvp-polish.md`。
-
-> **分支口径（2026-11-21 人拍板，B-29）**：现在是**单人维护 + AI 协作**，`main` **直推**，
-> 前置条件是**闸门绿**——全量测试绿 + `PUSH_GATE=CLEAN` 才允许推；不 force push、不改写已推送历史。
-> 出现第二个真人提交者时，立刻打开 `COLLABORATION` §1 的分支保护、回到「只经 PR」。详见 `docs/BACKLOG.md` B-29。
 
 ## 测试证据（评委/评审可直接复核）
 
@@ -216,6 +229,8 @@ git bash / macOS / CI 里等价的是 `python scripts/one.py [stage]`；`go.bat 
 ```bash
 python scripts/test_evidence.py      # 跑一遍 pytest，把结果写成档案
 ```
+
+中文 Windows 直接运行 pytest 时先在 PowerShell 设置 `$env:PYTHONUTF8='1'`，确保子进程输出与父进程解码一致；`verify.bat` 已自动设置。重生成评审包可运行 `python src/arena/review_packet.py --parallel`（需本地安装 `pytest-xdist`），此模式会实时输出测试进度。
 
 产物在 `docs/test-evidence/`：
 

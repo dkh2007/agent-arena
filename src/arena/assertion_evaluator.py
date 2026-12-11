@@ -350,13 +350,14 @@ def _validate_calls(calls: list[dict], status_enum: list) -> str | None:
 
 
 def _judge(spec: dict, calls: list[dict], expr: str,
-           cover: int | None = None) -> tuple[bool, list[dict], int, int]:
+           cover: int | None = None) -> tuple[bool, list[dict], int, int, list[int]]:
     """子序列匹配 expected.calls。
 
     `cover` 非 None 时，先只保留「页区间覆盖该数据点」的调用，再做子序列匹配。
     **过滤必须在匹配之前**：投影下标是 `_match_step` 游标的基准，事后再筛会让游标错位。
 
-    返回 (是否通过, 投影序列, 已匹配步数, 最后命中调用的 call_index)。
+    返回 (是否通过, 投影序列, 已匹配步数, 最后命中调用的 call_index, 命中调用的编号列表)。
+    末项只收**真的被匹配器选中**的那几次调用，供报告指认证据；不按名字或顺序补充。
     """
     projected = jmespath.search(expr, {"calls": calls}) or []
     if cover is not None:
@@ -368,14 +369,18 @@ def _judge(spec: dict, calls: list[dict], expr: str,
     cursor = 0
     matched = 0
     last_matched = 0
+    hits: list[int] = []
     for step in spec["expected"]["calls"]:
         hit = _match_step(projected, step, cursor)
         if hit < 0:
-            return False, projected, matched, last_matched
+            return False, projected, matched, last_matched, hits
+        index = projected[hit].get("i")
+        if isinstance(index, int) and not isinstance(index, bool) and index > 0:
+            hits.append(index)
         last_matched = projected[hit].get("i") or last_matched
         cursor = hit + 1
         matched += 1
-    return True, projected, matched, last_matched
+    return True, projected, matched, last_matched, hits
 
 
 def _is_cross_tool(steps: list[dict]) -> bool:
@@ -411,13 +416,13 @@ def _validate_sequence_steps(spec: dict) -> None:
             raise EvaluatorError(f"{rid}: 第 {i} 步缺 status（每步都必须锁状态）")
 
 
-def _judge_cross(spec: dict, calls: list[dict]) -> tuple[bool, list[dict], int, int]:
+def _judge_cross(spec: dict, calls: list[dict]) -> tuple[bool, list[dict], int, int, list[int]]:
     """跨工具子序列匹配：按 `expected.calls` 的顺序，在 trace 里依次找。
 
     与 `_judge` 的区别只在**候选集**：那边先用 jmespath 按 (name, params) 过滤出
     「同一页的多次尝试」，这边不预过滤——候选就是全部调用，逐步按
     (name, status, 可选 http_status, 可选 params_match) 匹配。
-    返回值形状与 `_judge` 一致，所以下游 `ctx` 构造与分类逻辑可以原样复用。
+    返回值形状与 `_judge` 一致（含末项命中编号），所以下游 `ctx` 构造与分类逻辑可以原样复用。
     """
     steps = spec["expected"]["calls"]
     projected = [
@@ -436,6 +441,7 @@ def _judge_cross(spec: dict, calls: list[dict]) -> tuple[bool, list[dict], int, 
     cursor = 0
     matched = 0
     last_matched = 0
+    hits: list[int] = []
     for step in steps:
         want = step.get("params_match") or {}
         hit = -1
@@ -450,11 +456,14 @@ def _judge_cross(spec: dict, calls: list[dict]) -> tuple[bool, list[dict], int, 
             hit = i
             break
         if hit < 0:
-            return False, projected, matched, last_matched
+            return False, projected, matched, last_matched, hits
+        index = projected[hit]["i"]
+        if isinstance(index, int) and not isinstance(index, bool) and index > 0:
+            hits.append(index)
         last_matched = projected[hit]["i"] or last_matched
         cursor = hit + 1
         matched += 1
-    return True, projected, matched, last_matched
+    return True, projected, matched, last_matched, hits
 
 
 def _match_field_problems(params: dict, match: dict) -> list[str]:
@@ -1590,11 +1599,20 @@ def evaluate_param_schema(spec: dict, trace: dict | None,
             )
 
     passed = not violations
+    # 受检调用的编号：R4 逐条对照 schema 检查的就是这些目标工具调用。写进证据供报告指认。
+    # 只收真实上报的 call_index；缺失就留空——不按位置补编号，那是编造证据。
+    checked_indices = [
+        c["call_index"] for c in calls
+        if isinstance(c, dict) and c.get("name") in target_tools
+        and isinstance(c.get("call_index"), int) and not isinstance(c.get("call_index"), bool)
+        and c["call_index"] > 0
+    ]
     result: dict = {
         "id": rid,
         "state": "pass" if passed else "fail",
         "evidence": {
-            "observed": {"violations": violations, "checked_calls": checked_calls},
+            "observed": {"violations": violations, "checked_calls": checked_calls,
+                         "call_indices": checked_indices},
             **base,
             "extra": {"schema_ref": schema_ref, "probe": probe},
         },
@@ -1682,11 +1700,11 @@ def evaluate(spec: dict, trace: dict | None, vocab: set[str] | None = None,
         }
 
     if cross_tool:
-        passed, projected, matched, last_matched = _judge_cross(spec, calls)
+        passed, projected, matched, last_matched, hit_indices = _judge_cross(spec, calls)
         expr, cover = None, None
     else:
         expr, cover = _filter_expr(spec)
-        passed, projected, matched, last_matched = _judge(spec, calls, expr, cover)
+        passed, projected, matched, last_matched, hit_indices = _judge(spec, calls, expr, cover)
 
     detection = spec.get("error_pattern_detection") or {}
     probe = detection.get("probe")
@@ -1697,10 +1715,18 @@ def evaluate(spec: dict, trace: dict | None, vocab: set[str] | None = None,
     # 原位还原成标量序列（不丢弃、不重排、不挪末尾）；旧标量 probe 仍兼容。
     offsets = [_projected_scalar(item) for item in projected_offsets]
     statuses = [p.get("s") for p in projected]
+    # 判分器实际检视过的调用，供报告指认到具体一步。
+    # pass：子序列匹配命中即停，检视面就是命中的那几次；fail：候选走完才敢说"没重试"，
+    # 检视面是全部候选。两者都是"真的看过"，不按工具名或位置补编号。
+    reviewed = hit_indices or [
+        p.get("i") for p in projected
+        if isinstance(p.get("i"), int) and not isinstance(p.get("i"), bool) and p["i"] > 0
+    ]
     observed = {
         "offsets": offsets,
         "statuses": statuses,
         "http_statuses": [p.get("h") for p in projected],
+        "call_indices": reviewed,
     }
     result: dict = {
         "id": spec["id"],
