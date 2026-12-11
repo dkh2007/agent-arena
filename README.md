@@ -110,7 +110,7 @@ Android 原生页尚未接线；可用的 React 工作台走同一组 HTTP 接�
 `web/` 是 React/Vite 工作台：后端直接托管 `web/dist`，`python scripts/preview.py` 会打印
 `/s/<token>/app` 并从路径读 Token 自动连接；前端连接真实数据后不再回退到离线样例。
 构建、开发模式与手机联调见 [`web/README.md`](web/README.md)。
-Windows PowerShell 请先 `cd D:\软创\agent-arena`，
+Windows PowerShell 请先 `cd <仓库根目录>`，
 执行 `$env:PYTHONPATH='src'`，再运行
 `.\.venv\Scripts\python.exe -m arena.submission_api --db arena.db --admin-token local-dev-token`。
 
