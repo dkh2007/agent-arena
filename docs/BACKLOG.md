@@ -3859,7 +3859,7 @@
 - **踩到并修掉的四个坑**（都是"看起来能跑、其实跑歪"）：
   1. **路由插错函数**：`if len(parts) == 3 and parts[2] == "manual":` 在 `_session_post`
      与 `_session_get` 里各有一份，`replace(old, new, 1)` 插到了 POST 那份 → 下载 404；
-  2. **`%~dp0` 结尾是反斜杠**：`-Dir "C:\a\b\"` 会把收尾引号转义掉，PowerShell 收到的路径里
+  2. **`%~dp0` 结尾是反斜杠**：`-Dir "<盘符>:\<目录>\"` 会把收尾引号转义掉，PowerShell 收到的路径里
      多一个引号 → `Test-Path : 路径中具有非法字符`；改成 `"%~dp0."` 并在 PS 侧再 trim 一次；
   3. **自解压标记命中了自己**：`IndexOf('#PS_BEGIN')` 先命中的是命令里那段文本 → 解出来的是半行
      批处理；改成 `LastIndexOf`；
