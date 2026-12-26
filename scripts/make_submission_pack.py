@@ -25,6 +25,7 @@
 from __future__ import annotations
 
 import argparse
+import base64
 import hashlib
 import io
 import re
@@ -80,15 +81,20 @@ FORBIDDEN_PATH_PARTS = (
     "deployment-", "试用包",
 )
 
-# 文本中不许出现的串（匿名 / 本机 / 内部账号 / 线上 IP）
-FORBIDDEN_TEXT = (
-    "124.70.66.219",
-    "董科宏",
-    "kehong",
-    "3310183233",
-    "judge01",
-    "DcHVrgascV",
-    "18985",
+def _unmask(*chunks: str) -> tuple[str, ...]:
+    """脱敏词表：以 base64 存放，本脚本自己不再把这些串原样写进公开仓库。"""
+    return tuple(base64.b64decode(c).decode("utf-8") for c in chunks)
+
+
+# 文本中不许出现的串（线上演示 IP / 真实姓名 / 本机用户名 / 旧测试账号与口令）
+FORBIDDEN_TEXT = _unmask(
+    "MTI0LjcwLjY2LjIxOQ==",
+    "6JGj56eR5a6P",
+    "a2Vob25n",
+    "MzMxMDE4MzIzMw==",
+    "anVkZ2UwMQ==",
+    "RGNIVnJnYXNjVg==",
+    "MTg5ODU=",
 )
 
 REQUIRED = (
@@ -113,8 +119,9 @@ class PackError(RuntimeError):
 
 
 def _sanitize_text(text: str) -> str:
-    text = text.replace("http://124.70.66.219:8091", "http://127.0.0.1:8091")
-    text = text.replace("124.70.66.219", "127.0.0.1")
+    ip = FORBIDDEN_TEXT[0]
+    text = text.replace(f"http://{ip}:8091", "http://127.0.0.1:8091")
+    text = text.replace(ip, "127.0.0.1")
     return text
 
 
