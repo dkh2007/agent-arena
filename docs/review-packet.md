@@ -1,4 +1,4 @@
-<!-- packet-sha256=6f3ff11c06f044ba snapshot-sha=fd0db6f generated=2026-12-20T13:18:26+08:00 -->
+<!-- packet-sha256=aa0c5bb483270f60 snapshot-sha=2d72fb9 generated=2026-12-26T15:45:57+08:00 -->
 # 外部评审包 —— 请审查并回答问题
 
 > **元指令（给外部 AI）**
@@ -105,20 +105,20 @@ Agent 开发学习领域的**自适应诊断与训练闭环**：学习者提交�
 > 2 优先于 1：一个带失败记录的包若先被报成"陈旧"，会把人引去「重新生成」——
 > 而重新生成出来的仍是带失败的包。判序在代码里锁了（`test_block_precedes_stale`）。
 
-- 生成锚点：`fd0db6f`（本节提交列表固定在该提交，不随后续提交变化）
-- 单元测试：**3363 个用例被收集**（`pytest tests/ --collect-only` 计数）
-- 单元测试实测：当前工作区本地实测 **3270 passed, 93 skipped / 3363 total**（`pytest tests/ -q -n 4 --dist loadfile`；本地 HEAD `fd0db6f`，生成锚点 `fd0db6f`；测试跑的是当前工作区而非锚点提交，仅陈述本次本地结果，不宣称普适正确）；**并行口径比串行多 1 条 skipped**：`test_count_agrees_with_this_session` 在 xdist 下每个 worker 各收集一遍，与会话级总数语义不同，用例**主动跳过**（不是失败被藏；串行与并行的逐用例 outcome 已做三轮全等比对）
+- 生成锚点：`2d72fb9`（本节提交列表固定在该提交，不随后续提交变化）
+- 单元测试：**3365 个用例被收集**（`pytest tests/ --collect-only` 计数）
+- 单元测试实测：当前工作区本地实测 **3272 passed, 93 skipped / 3365 total**（`pytest tests/ -q -n 4 --dist loadfile`；本地 HEAD `2d72fb9`，生成锚点 `2d72fb9`；测试跑的是当前工作区而非锚点提交，仅陈述本次本地结果，不宣称普适正确）；**并行口径比串行多 1 条 skipped**：`test_count_agrees_with_this_session` 在 xdist 下每个 worker 各收集一遍，与会话级总数语义不同，用例**主动跳过**（不是失败被藏；串行与并行的逐用例 outcome 已做三轮全等比对）
 
 **锚点处最近 8 条提交**
 
-- `fd0db6f` refactor(report): verification.counts_as_pass 拆名为「可信且满分」，新增 judgment_trusted 表示判定可信；探针/文档/旧报告回填同步（2026-12-20）
-- `1049e06` fix(report,deploy): 已核验未满分改写「尚未通过」；报告页对照表空值写未填写、字符串带引号；nginx 保留 Host 端口并补冒烟 origin 断言（2026-12-20）
-- `f239fd3` fix(web): 未交卷空状态主按钮改为去题库选题，继续这道题保留为次按钮（2026-12-19）
-- `8672cd7` fix(web): 未交卷会话点「练习过程」不再误报证据地图不可用，改为提示先交卷（2026-12-19）
-- `0da06c0` fix(feedback): 参数违规全列出、空值不再显示「—」、交卷后不自动开空会话并区分重新挑战、Agent 增加免令牌入口说明与未声明上限声明（2026-12-19）
-- `f67ad37` feat(report): fix-006 漏做回拉复核改由 R6 明文判 fail（skipped_confirm + 人话提示），R4 退回纯参数合规；网页报告显示下一步提示（2026-12-19）
-- `d11e1d1` fix(web): 首页「练过的题」按账号全量去重（不再被最近10条截成10）；题库概览拆清「已交卷 37」与「满分通过 16」（2026-12-19）
-- `11645f3` fix(auth): 登录入口改跟「最近一次交卷」的会话走——原来停在最早那条，首页「上次」显示第一道题的旧报告（2026-12-18）
+- `2d72fb9` fix: 应用 PR #15 刷新错误分离；同秒提交按 rowid 定序（修登录落点偶发失败）；verify.bat 改模块入口；打包白名单补年度战绩演示（2026-12-26）
+- `8488647` Merge remote-tracking branch 'refs/remotes/pr/16' into fix/sidebar-guide（2026-12-26）
+- `041d0c9` Merge remote-tracking branch 'refs/remotes/pr/12' into fix/sidebar-guide（2026-12-26）
+- `84efc02` feat(web): add yearly activity calendar and mobile-friendly learner practice（2026-12-22）
+- `4e01fbd` docs(submission): 提交口径快照、5 分钟演示脚本、干净源码包脚本；替换 3 处源码注释中的真实姓名（2026-12-22）
+- `dcac014` feat(web): 新手指南改为站内文档页（GuidePage + guide 路由），顶栏与「我的」菜单不再跳旧服务端页面（2026-12-21）
+- `fb48c87` Merge PR #14: 自定义配色/响应式做题工作台/导航与题库改版（2026-12-20）
+- `465fe84` feat(web): customizable learner colors and responsive practice studio（2026-12-20）
 
 ### 4.1 评分口径的实测分数（同一任务，五份假提交）
 
