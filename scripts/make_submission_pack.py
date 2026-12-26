@@ -56,6 +56,7 @@ DOCS_KEEP = (
 
 SCRIPTS_KEEP = (
     "preview.py",
+    "preview_history.py",
     "lab.py",
     "accounts.py",
     "new_task.py",
@@ -93,8 +94,10 @@ FORBIDDEN_TEXT = (
 REQUIRED = (
     "README.md",
     "preview.bat",
+    "preview-history.bat",
     "requirements.txt",
     ".env.example",
+    "scripts/preview_history.py",
     "src/arena/submission_api.py",
     "src/arena/diagnosis_report.py",
     "web/dist/index.html",
@@ -138,7 +141,7 @@ def _add(files: dict[str, bytes], rel: str, src: Path) -> None:
 def collect() -> dict[str, bytes]:
     files: dict[str, bytes] = {}
     # 根
-    for name in ("preview.bat", "requirements.txt", ".env.example"):
+    for name in ("preview.bat", "preview-history.bat", "requirements.txt", ".env.example"):
         _add(files, name, ROOT / name)
     readme = ROOT / "docs" / "提交包README.md"
     if not readme.is_file():

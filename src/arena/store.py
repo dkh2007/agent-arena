@@ -1132,7 +1132,7 @@ def list_submissions(conn: sqlite3.Connection, user_id: str | None = None,
     if user_id is not None:
         sql += " WHERE user_id = ?"
         params = (user_id,)
-    sql += " ORDER BY created_at DESC, submission_id DESC LIMIT ?"
+    sql += " ORDER BY created_at DESC, rowid DESC LIMIT ?"
     return [_row_to_dict(r, "submissions") for r in conn.execute(sql, (*params, limit))]
 
 

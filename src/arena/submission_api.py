@@ -1547,7 +1547,7 @@ npm run build</pre>
         try:
             latest = conn.execute(
                 "SELECT submission_id, task_id FROM submissions WHERE user_id = ? "
-                "ORDER BY created_at DESC, submission_id DESC LIMIT 1",
+                "ORDER BY created_at DESC, rowid DESC LIMIT 1",
                 (session["user_id"],),
             ).fetchone()
             latest_obj = None

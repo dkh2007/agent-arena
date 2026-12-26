@@ -304,7 +304,7 @@ def existing_home_token(conn: sqlite3.Connection, user_id: str) -> str | None:
     row = conn.execute(
         "SELECT s.token FROM sessions s JOIN submissions u ON u.submission_id = s.submission_id "
         "WHERE s.user_id = ? "
-        "ORDER BY u.created_at DESC, u.submission_id DESC, s.rowid DESC LIMIT 1",
+        "ORDER BY u.created_at DESC, u.rowid DESC, s.rowid DESC LIMIT 1",
         (user_id,),
     ).fetchone()
     if row is None:

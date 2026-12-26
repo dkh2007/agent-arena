@@ -231,6 +231,7 @@ export const PracticeWorkspace: React.FC<{
   }, [session]);
   const [calling, setCalling] = useState(false);
   const [callError, setCallError] = useState<string | null>(null);
+  const [refreshError, setRefreshError] = useState<string | null>(null);
   const [callResult, setCallResult] = useState<{ used: number; name: string; status: number; body: unknown } | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
@@ -253,13 +254,14 @@ export const PracticeWorkspace: React.FC<{
       setData(workbench);
       setStatus(agentStatus);
       setError(null);
+      setRefreshError(null);
       if (showLoadError) setForms(Object.fromEntries(workbench.task.tools.map(t => [t.name, {}])));
       setSelectedTool((current) => current ?? workbench.task.tools[0]?.name ?? null);
       return workbench;
     } catch (e) {
       const message = e instanceof Error ? e.message : '加载工作台失败';
       if (showLoadError) setError(message);
-      else setCallError((current) => current ?? `记录刷新失败：${message}`);
+      else setRefreshError(`记录刷新失败：${message}`);
     } finally {
       if (showLoadError) setLoading(false);
     }
@@ -457,6 +459,7 @@ print(client.status())                          # 已用次数、产物 sha256`;
       <Button variant="secondary" disabled={busy || isSubmitted} onClick={handleSubmit}>{isSubmitted ? '已交卷' : submitting ? '交卷中…' : '交卷'}</Button>
     </header>
     {callError && <div role="alert">{callError} <button onClick={() => setCallError(null)}>关闭</button></div>}
+    {refreshError && <div role="alert">{refreshError}</div>}
     <nav className="mobile-panes">{['题目','操作','结果'].map(p => <button key={p} aria-pressed={pane === p} onClick={() => setPane(p)}>{p}</button>)}</nav>
     <div className="studio-body" style={{ gridTemplateColumns: width + '% 12px minmax(0,1fr)' }}>
       <section className="brief">

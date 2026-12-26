@@ -85,7 +85,7 @@ rem violated an invariant (not just "ugly output"), see docs/diagnosis-report-sc
 set DTO_EXIT=%ERRORLEVEL%
 rem S3-3-6: run the SAME five fixtures through recompute_all() -> report.
 rem If this disagrees with the line above, the wiring is broken.
-%PY% src\arena\trace_pipeline.py --fixture all
+%PY% -m src.arena.trace_pipeline --fixture all
 set PIPE_EXIT=%ERRORLEVEL%
 if not "%PIPE_EXIT%"=="0" set DTO_EXIT=1
 
