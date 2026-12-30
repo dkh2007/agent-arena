@@ -297,6 +297,42 @@ export async function loadLiveSession(session: SessionConfig): Promise<LiveSessi
   return { dashboard, practice, report, evidence, hints, transfer, catalog };
 }
 
+export interface IntroChatTurn {
+  role: 'user' | 'assistant';
+  content: string;
+}
+
+export interface IntroChatToolResult {
+  ok?: boolean;
+  city?: string;
+  weather?: string;
+  rain?: number;
+  message?: string;
+  error?: string;
+}
+
+export interface IntroChatToolCall {
+  name: string;
+  args: { city?: string };
+  result: IntroChatToolResult;
+}
+
+export interface IntroChatResult {
+  reply: string;
+  tool_calls: IntroChatToolCall[];
+  model?: string;
+}
+
+export async function sendIntroChat(
+  session: SessionConfig,
+  payload: { history: IntroChatTurn[]; message: string },
+): Promise<IntroChatResult> {
+  return fetchJson(`${sessionPrefix(session)}/intro-chat`, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
 export async function fetchAiAdvice(session: SessionConfig): Promise<{ advice: AiAdvice; reused: boolean }> {
   return fetchJson(`${sessionPrefix(session)}/ai-advice`, {
     method: 'POST',

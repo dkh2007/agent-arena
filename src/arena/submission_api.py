@@ -33,6 +33,7 @@
 | GET | `/s/{token}/transfer/result` | 新题交卷后的迁移判定 |
 | GET | `/s/{token}/dashboard` | 本人真实提交、掌握度快照与复习队列（JSON） |
 | POST | `/s/{token}/ai-advice` | 首页「AI 学习建议」（只读、不改分数；未配置模型 503；同一份上下文 10 分钟缓存） |
+| POST | `/s/{token}/intro-chat` | 入门体验「真 AI 助手」对话（不计分、不写库；未配置模型 503；按用户限流 429） |
 | GET·POST | `/s/{token}/hints[/reveal]` | 作者提示可用状态与逐级领取 |
 | GET | `/admin/tasks/quality?task_id=...` | 当前版本任务质量聚合（要 `X-Admin-Token`） |
 | GET | `/tasks` · `/tasks/{id}` | 题库公开题面（要登录 cookie 或 `X-Admin-Token`；匿名 401） |
@@ -173,6 +174,7 @@ try:  # 作为包被 import
     from . import judge_pipeline as jp
     from . import hosting
     from . import hints
+    from . import intro_ai
     from . import llm_client as lc
     from . import llm_judge as lj
     from . import login_page
@@ -196,6 +198,7 @@ except ImportError:  # 作为独立脚本运行
     import feynman  # type: ignore[no-redef]
     import hosting  # type: ignore[no-redef]
     import hints  # type: ignore[no-redef]
+    import intro_ai  # type: ignore[no-redef]
     import llm_client as lc  # type: ignore[no-redef]
     import report_html  # type: ignore[no-redef]
     import scheduler as sch  # type: ignore[no-redef]
@@ -1662,6 +1665,38 @@ npm run build</pre>
             cache.put(key, advice)
         self._send(200, {"advice": advice.to_dict(), "reused": False})
 
+    def _intro_chat(self, session: dict) -> None:
+        """入门体验的「真 AI 助手」：小步工具调用对话（不计分、不写库）。
+
+        请求体固定 `{"history": [...], "message": "..."}`；工具 `get_weather` 由服务端
+        确定性执行，模型只负责决定「先反问城市 / 调工具 / 作答」。限流按用户计。
+        """
+        if not intro_ai.is_configured():
+            raise SubmissionError("ai_unavailable", "AI 助手尚未启用", status=503)
+        payload = self._read_json()
+        if not isinstance(payload, dict) or set(payload) != {"history", "message"}:
+            raise SubmissionError("bad_request", "只接受 history 与 message 两个字段", status=400)
+        try:
+            history = intro_ai.validate_history(payload.get("history"))
+            message = intro_ai.validate_message(payload.get("message"))
+        except intro_ai.IntroAIBadInput as exc:
+            raise SubmissionError("bad_request", str(exc), status=400) from exc
+        budget = self.ctx.get("intro_budget")
+        user_key = str(session.get("user_id") or session.get("token") or "")
+        if budget is not None and not budget.take(user_key):
+            raise SubmissionError("ai_rate_limited", "这次体验聊得有点多，过一会儿再试", status=429)
+        try:
+            result = intro_ai.chat(history, message, client=intro_ai.load_client())
+        except intro_ai.IntroUnavailable as exc:
+            raise SubmissionError("ai_unavailable", "AI 助手尚未启用", status=503) from exc
+        except lc.LLMError as exc:
+            sys.stderr.write(f"[入门体验 AI] 调用失败：{type(exc).__name__}: {exc}\n")
+            raise SubmissionError("ai_unavailable", "AI 服务暂时不可用，请稍后再试", status=503) from exc
+        except intro_ai.IntroAIError as exc:
+            sys.stderr.write(f"[入门体验 AI] 输出不合规：{exc}\n")
+            raise SubmissionError("ai_bad_response", "AI 的回复没法解析，请再试一次", status=502) from exc
+        self._send(200, result)
+
     def _hint_levels(self, session: dict) -> dict:
         available = session["task_id"] in self.ctx["hints"]
         conn = self.ctx["conn_factory"]()
@@ -1798,6 +1833,9 @@ npm run build</pre>
             return True
         if len(parts) == 3 and parts[2] == "ai-advice":
             self._ai_advice(sessions, session)
+            return True
+        if len(parts) == 3 and parts[2] == "intro-chat":
+            self._intro_chat(session)
             return True
         if len(parts) == 4 and parts[2:] == ["transfer", "start"]:
             self._start_transfer(sessions, token)
@@ -2776,6 +2814,7 @@ def make_server(db_path: str | Path, *, host: str = "127.0.0.1", port: int = 0,
         "web_root": str(web_root) if web_root else None,
         "login_throttle": auth.LoginThrottle(),
         "advice_cache": ai_advice.AdviceCache(),
+        "intro_budget": intro_ai.IntroBudget(),
     }
     return server
 

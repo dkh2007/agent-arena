@@ -259,7 +259,7 @@ export const LiveExperience: React.FC<{
       <div><small>入门体验（不计分）</small><h2>今天适合去室外打球吗？</h2></div>
       <Button variant="secondary" onClick={() => setIntro(true)}>试一试 →</Button>
     </section>}
-    {intro && <FirstMission onClose={() => setIntro(false)} onStart={() => onNavigate('workspace')}/>}
+    {intro && <FirstMission onClose={() => setIntro(false)} onStart={() => onNavigate('workspace')} session={session} aiEnabled={Boolean(data.dashboard.ai_advice?.enabled)}/>}
     {catalog?.chapters?.length ? <section className="chapter-status">
         <header><h2>章节进度</h2><button onClick={() => onSearch('')}>进入题库 →</button></header>
         {catalog.chapters.map(ch => {

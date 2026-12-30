@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Button } from './Primitives';
+import { sendIntroChat, type IntroChatToolCall, type IntroChatTurn, type SessionConfig } from '../services/arenaApi';
 
-// 入门体验只在本地运行，不写正式会话的调用记录。
+// 入门体验的剧本模式只在本地运行，不写正式会话的调用记录。
 const forecast = {
   武汉: { weather: '晴', rain: 5 },
   杭州: { weather: '阵雨', rain: 80 },
@@ -20,11 +21,22 @@ export function WeatherIcon() {
   </svg>;
 }
 
-export function FirstMission({ onClose, onStart }: { onClose: () => void; onStart: () => void }) {
+export function FirstMission({ onClose, onStart, session, aiEnabled = false }: {
+  onClose: () => void;
+  onStart: () => void;
+  session: SessionConfig;
+  aiEnabled?: boolean;
+}) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [step, setStep] = useState(0);
   const [city, setCity] = useState<keyof typeof forecast>('武汉');
   const [feedback, setFeedback] = useState('');
+  const [mode, setMode] = useState<'guide' | 'ai'>('guide');
+  const [turns, setTurns] = useState<IntroChatTurn[]>([]);
+  const [toolCalls, setToolCalls] = useState<IntroChatToolCall[]>([]);
+  const [draft, setDraft] = useState('');
+  const [aiBusy, setAiBusy] = useState(false);
+  const [aiError, setAiError] = useState('');
   useEffect(() => {
     const node = dialog.current!;
     node.showModal();
@@ -33,44 +45,98 @@ export function FirstMission({ onClose, onStart }: { onClose: () => void; onStar
   const advance = () => { setStep(step + 1); setFeedback(''); };
   const result = forecast[city];
 
+  const send = async (text: string) => {
+    const message = text.trim();
+    if (!message || aiBusy) return;
+    const history = turns;
+    setTurns([...history, { role: 'user', content: message }]);
+    setDraft('');
+    setAiError('');
+    setAiBusy(true);
+    try {
+      const response = await sendIntroChat(session, { history, message });
+      setTurns((prev) => [...prev, { role: 'assistant', content: response.reply }]);
+      if (response.tool_calls.length > 0) setToolCalls((prev) => [...prev, ...response.tool_calls]);
+    } catch (error) {
+      setTurns(history);
+      setDraft(message);
+      setAiError(error instanceof Error ? error.message : 'AI 助手暂时不可用，请稍后再试');
+    } finally {
+      setAiBusy(false);
+    }
+  };
+
   return <dialog ref={dialog} className="first-mission" aria-labelledby="mission-title" onCancel={onClose}>
     <header>
-      <b>模拟练习（不计分）</b>
+      <b>{mode === 'ai' ? 'AI 实战（不计分）' : '模拟练习（不计分）'}</b>
       <button type="button" onClick={onClose} aria-label="退出体验">×</button>
     </header>
-    <progress aria-label="体验进度" max={3} value={step}/>
-    <h2 id="mission-title">{['缺了什么信息？', '把城市交给天气工具', '让助手根据结果作答', '你的助手学会了先问再查'][step]}</h2>
-    <div className="mission-chat">
-      <p>我　今天适合去室外打球吗？</p>
-      {step > 0 && <><p>助手　你在哪座城市？</p><p>我　在{step === 1 ? <select aria-label="所在城市" value={city}
-        onChange={e => setCity(e.target.value as keyof typeof forecast)}>
-        {Object.keys(forecast).map(name => <option key={name}>{name}</option>)}
-      </select> : city}。</p></>}
-      {step >= 3 && <p>助手　{city}今天{result.weather}，降雨概率 {result.rain}%。{result.rain > 50 ? '建议改去室内球馆。' : '可以安排室外活动。'}</p>}
-    </div>
-    {step === 0 && <>
-      <p>助手应该先做什么？</p>
-      <div className="mission-options">
-        <Button variant="secondary" onClick={() => setFeedback('城市留空会让工具报错。先向用户要到这个必填参数，再调用工具。')}>直接查询天气</Button>
-        <Button variant="secondary" onClick={advance}>问清所在城市</Button>
-        <Button variant="secondary" onClick={() => setFeedback('猜一个城市也能查到天气，但很可能和用户所在的地方无关。')}>默认查询北京</Button>
+    {mode === 'ai' ? <>
+      <h2 id="mission-title">和 AI 助手实战一次</h2>
+      <p>用你自己的话问它「今天适合去室外打球吗？」，看它会不会先问城市、再查工具。</p>
+      <div className="mission-chat mission-chat--ai" aria-live="polite">
+        <p className="ai-msg-assistant">助手　先问问我：今天适合去室外打球吗？</p>
+        {turns.map((turn, index) => <p key={index} className={turn.role === 'user' ? 'ai-msg-user' : 'ai-msg-assistant'}>
+          {turn.role === 'user' ? '我' : '助手'}　{turn.content}
+        </p>)}
+        {toolCalls.map((call, index) => <pre key={`tool-${index}`} className="mission-tool">
+          {call.name}({JSON.stringify(call.args)}){'\n'}→ {call.result.ok
+            ? `${call.result.weather ?? ''}，降雨概率 ${call.result.rain ?? '—'}%`
+            : call.result.message ?? '工具报错了'}
+        </pre>)}
+        {aiBusy && <p className="ai-msg-assistant">助手　思考中…</p>}
       </div>
+      <form className="mission-ai-form" onSubmit={(event) => { event.preventDefault(); send(draft); }}>
+        <input aria-label="跟 AI 助手说点什么" value={draft} maxLength={300} disabled={aiBusy}
+          placeholder="例如：今天适合去室外打球吗？" onChange={(event) => setDraft(event.target.value)} />
+        <Button type="submit" disabled={aiBusy || !draft.trim()}>{aiBusy ? '思考中…' : '发送'}</Button>
+      </form>
+      {aiError && <p role="alert" className="live-feedback live-feedback--error">{aiError}</p>}
+      <div className="mission-options">
+        <Button variant="secondary" disabled={aiBusy} onClick={() => {
+          setTurns([]); setToolCalls([]); setAiError(''); setDraft('');
+        }}>重新聊</Button>
+        <Button variant="secondary" disabled={aiBusy} onClick={() => setMode('guide')}>返回教程</Button>
+      </div>
+      <p className="mission-ai-note">这是真实的大模型对话，只用于体验；不计分，也不会写进正式练习记录。</p>
+    </> : <>
+      <progress aria-label="体验进度" max={3} value={step}/>
+      <h2 id="mission-title">{['缺了什么信息？', '把城市交给天气工具', '让助手根据结果作答', '你的助手学会了先问再查'][step]}</h2>
+      <div className="mission-chat">
+        <p>我　今天适合去室外打球吗？</p>
+        {step > 0 && <><p>助手　你在哪座城市？</p><p>我　在{step === 1 ? <select aria-label="所在城市" value={city}
+          onChange={e => setCity(e.target.value as keyof typeof forecast)}>
+          {Object.keys(forecast).map(name => <option key={name}>{name}</option>)}
+        </select> : city}。</p></>}
+        {step >= 3 && <p>助手　{city}今天{result.weather}，降雨概率 {result.rain}%。{result.rain > 50 ? '建议改去室内球馆。' : '可以安排室外活动。'}</p>}
+      </div>
+      {step === 0 && <>
+        <p>助手应该先做什么？</p>
+        <div className="mission-options">
+          <Button variant="secondary" onClick={() => setFeedback('城市留空会让工具报错。先向用户要到这个必填参数，再调用工具。')}>直接查询天气</Button>
+          <Button variant="secondary" onClick={advance}>问清所在城市</Button>
+          <Button variant="secondary" onClick={() => setFeedback('猜一个城市也能查到天气，但很可能和用户所在的地方无关。')}>默认查询北京</Button>
+        </div>
+      </>}
+      {step === 1 && <p>切换城市，看看参数的变化。</p>}
+      {step > 0 && <pre>get_weather({JSON.stringify({city})}){step >= 2 && `\n→ ${result.weather}，降雨概率 ${result.rain}%`}</pre>}
+      {step === 1 && <Button onClick={advance}>运行模拟工具 →</Button>}
+      {step === 2 && <>
+        <p>只看这次返回的降雨概率，你会怎么建议？</p>
+        <div className="mission-options">{['去室外打球', '改去室内球馆'].map((choice, i) =>
+          <Button key={choice} variant="secondary" onClick={() => (i === 1) === (result.rain > 50)
+            ? advance() : setFeedback(`再看看工具返回的 ${result.rain}% 降雨概率。哪种场地更合适？`)}>{choice}</Button>)}</div>
+      </>}
+      {step === 3 && <>
+        <p>正式练习会记录每次调用。</p>
+        {aiEnabled && <div className="mission-options">
+          <Button onClick={() => setMode('ai')}>和 AI 助手实战一次 →</Button>
+        </div>}
+        <div className="mission-options"><Button variant={aiEnabled ? 'secondary' : 'primary'} onClick={onStart}>进入当前练习 →</Button>
+          <Button variant="secondary" onClick={() => setStep(0)}>换个城市再试</Button></div>
+      </>}
+      <div role="status">{feedback}</div>
     </>}
-    {step === 1 && <p>切换城市，看看参数的变化。</p>}
-    {step > 0 && <pre>get_weather({JSON.stringify({city})}){step >= 2 && `\n→ ${result.weather}，降雨概率 ${result.rain}%`}</pre>}
-    {step === 1 && <Button onClick={advance}>运行模拟工具 →</Button>}
-    {step === 2 && <>
-      <p>只看这次返回的降雨概率，你会怎么建议？</p>
-      <div className="mission-options">{['去室外打球', '改去室内球馆'].map((choice, i) =>
-        <Button key={choice} variant="secondary" onClick={() => (i === 1) === (result.rain > 50)
-          ? advance() : setFeedback(`再看看工具返回的 ${result.rain}% 降雨概率。哪种场地更合适？`)}>{choice}</Button>)}</div>
-    </>}
-    {step === 3 && <>
-      <p>正式练习会记录每次调用。</p>
-      <div className="mission-options"><Button onClick={onStart}>进入当前练习 →</Button>
-        <Button variant="secondary" onClick={() => setStep(0)}>换个城市再试</Button></div>
-    </>}
-    <div role="status">{feedback}</div>
   </dialog>;
 }
 

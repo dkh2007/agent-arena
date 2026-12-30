@@ -25,6 +25,14 @@
 .mission-options .apple-btn,.parameter-drill .apple-btn { font-size:14px; padding:9px 13px; }
 .first-mission select,.parameter-drill input { padding:5px; border:1px solid var(--color-border-control); border-radius:6px; color:var(--color-text-primary); background:var(--color-bg-primary); }
 .parameter-drill input { width:78px; }
+.mission-chat--ai { max-height:260px; overflow-y:auto; }
+.mission-chat--ai p.ai-msg-assistant { justify-self:start; background:var(--color-bg-subtle); border-radius:12px 12px 12px 0; }
+.mission-chat--ai p.ai-msg-user { justify-self:end; background:var(--color-accent-soft); border-radius:12px 12px 0 12px; }
+.first-mission pre.mission-tool { margin:0; padding:10px 12px; font-size:13px; }
+.mission-ai-form { display:flex; gap:10px; margin-top:14px; }
+.mission-ai-form input { flex:1; min-width:0; height:42px; padding:0 12px; border:1px solid var(--color-border-control); border-radius:10px; background:var(--color-bg-primary); color:var(--color-text-primary); font:inherit; }
+.mission-ai-form .apple-btn { flex:none; border-radius:24px; }
+.mission-ai-note { margin:12px 0 0; font-size:12px; color:var(--color-text-tertiary); }
 .first-mission [role=status]:not(:empty),.parameter-drill [role=status]:not(:empty) { margin-top:16px; font-size:14px; color:var(--color-code-text); }
 .report-lead { display:grid; grid-template-columns:1fr 1fr; gap:16px; }
 .report-lead .live-report-score { padding:20px 24px; border-radius:16px; }
