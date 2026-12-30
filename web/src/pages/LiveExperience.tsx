@@ -9,10 +9,12 @@ import { VerdictStrip } from '../components/VerdictStrip';
 import { RecallPage } from './RecallPage';
 import '../styles/phosphor.css';
 import {
+  fetchAiAdvice,
   startCatalogTask,
   revealHintStep,
   startPractice,
   startTransfer,
+  type AiAdvice,
   type LiveSessionData,
   type SessionConfig,
   type StartedSession,
@@ -69,6 +71,9 @@ export const LiveExperience: React.FC<{
   const [revealedHints, setRevealedHints] = useState<Record<number, string>>({});
   const [expandedAssertionId, setExpandedAssertionId] = useState<string | null>(null);
   const [expandedCallIndex, setExpandedCallIndex] = useState<number | null>(null);
+  const [advice, setAdvice] = useState<AiAdvice | null>(null);
+  const [adviceBusy, setAdviceBusy] = useState(false);
+  const [adviceError, setAdviceError] = useState<string | null>(null);
   const review = data.practice.review ?? data.dashboard.review;
   const report = data.report;
   const expandedAssertion = expandedAssertionId
@@ -148,6 +153,19 @@ export const LiveExperience: React.FC<{
     }
   };
 
+  const loadAdvice = async () => {
+    setAdviceBusy(true);
+    setAdviceError(null);
+    try {
+      const result = await fetchAiAdvice(session);
+      setAdvice(result.advice);
+    } catch (error) {
+      setAdviceError(error instanceof Error ? error.message : '生成失败，请稍后再试');
+    } finally {
+      setAdviceBusy(false);
+    }
+  };
+
   const actionFeedback = actionError && <p role="alert" className="live-feedback live-feedback--error">{actionError}</p>;
   const openTask = (id: string, redo = false) => run(() => startCatalogTask(session, id, redo));
   const next = !report ? {
@@ -216,6 +234,25 @@ export const LiveExperience: React.FC<{
           <button onClick={() => onNavigate('report')}>{reference ? '参考' : ''}得分 {percent(report.score.ratio)}</button>}
       </section>
     </div>
+    {data.dashboard.ai_advice?.enabled && <section className="home-advice" aria-label="AI 学习建议">
+      <div className="home-advice__head">
+        <div>
+          <h2>AI 学习建议</h2>
+          <p>结合你最近的提交、技能掌握度和今日复习生成，仅供参考，不影响分数。</p>
+        </div>
+        <Button variant="secondary" disabled={adviceBusy} onClick={loadAdvice}>
+          {adviceBusy ? '生成中…' : advice ? '重新生成' : '生成建议'}
+        </Button>
+      </div>
+      {adviceError && <p role="alert" className="live-feedback live-feedback--error">{adviceError}</p>}
+      {advice ? <div className="home-advice__body">
+          <h3>{advice.headline}</h3>
+          <p>{advice.summary}</p>
+          {advice.steps.length > 0 && <ol>{advice.steps.map((step, index) => <li key={index}>{step}</li>)}</ol>}
+          <small>由 AI 生成{advice.model ? `（${advice.model}）` : ''}，仅供参考</small>
+        </div>
+        : !adviceBusy && !adviceError && <p className="home-advice__hint">点「生成建议」，让 AI 根据你最近一次提交和复习队列说说下一步练什么。</p>}
+    </section>}
     <StudyRecord history={history} demo={data.dashboard.learner.user_id === 'demo-history'}/>
     {!report && !due && <section className="mission-banner">
       <WeatherIcon/>

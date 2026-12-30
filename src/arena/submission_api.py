@@ -32,6 +32,7 @@
 | GET·POST | `/s/{token}/transfer[/start]` | 陌生变体候选与幂等领取 |
 | GET | `/s/{token}/transfer/result` | 新题交卷后的迁移判定 |
 | GET | `/s/{token}/dashboard` | 本人真实提交、掌握度快照与复习队列（JSON） |
+| POST | `/s/{token}/ai-advice` | 首页「AI 学习建议」（只读、不改分数；未配置模型 503；同一份上下文 10 分钟缓存） |
 | GET·POST | `/s/{token}/hints[/reveal]` | 作者提示可用状态与逐级领取 |
 | GET | `/admin/tasks/quality?task_id=...` | 当前版本任务质量聚合（要 `X-Admin-Token`） |
 | GET | `/tasks` · `/tasks/{id}` | 题库公开题面（要登录 cookie 或 `X-Admin-Token`；匿名 401） |
@@ -162,6 +163,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 
 try:  # 作为包被 import
     from . import agent_contract
+    from . import ai_advice
     from . import assertion_evaluator as ae
     from . import auth
     from . import authoring
@@ -171,6 +173,7 @@ try:  # 作为包被 import
     from . import judge_pipeline as jp
     from . import hosting
     from . import hints
+    from . import llm_client as lc
     from . import llm_judge as lj
     from . import login_page
     from . import report_html
@@ -184,6 +187,7 @@ try:  # 作为包被 import
 except ImportError:  # 作为独立脚本运行
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     import agent_contract  # type: ignore[no-redef]
+    import ai_advice  # type: ignore[no-redef]
     import assertion_evaluator as ae  # type: ignore[no-redef]
     import auth  # type: ignore[no-redef]
     import authoring  # type: ignore[no-redef]
@@ -192,6 +196,7 @@ except ImportError:  # 作为独立脚本运行
     import feynman  # type: ignore[no-redef]
     import hosting  # type: ignore[no-redef]
     import hints  # type: ignore[no-redef]
+    import llm_client as lc  # type: ignore[no-redef]
     import report_html  # type: ignore[no-redef]
     import scheduler as sch  # type: ignore[no-redef]
     import session_variation as sv  # type: ignore[no-redef]
@@ -1602,7 +1607,60 @@ npm run build</pre>
                 "current_task": current_task,
                 "history": _history_cells(reports, _title_of, since=since),
                 "trained_tasks": trained_tasks,
-                "skill_states": skills, "review": review, "recent_sessions": recent}
+                "skill_states": skills, "review": review, "recent_sessions": recent,
+                # 首页「AI 学习建议」是否可用：只看配置在不在，不暴露密钥、不发网络。
+                "ai_advice": ai_advice.availability()}
+
+    def _ai_advice(self, sessions, session: dict) -> None:
+        """首页「AI 学习建议」：按当前数据现场生成一段建议（只读，不碰分数）。
+
+        - 上下文走 `ai_advice.build_context` 的白名单投影，不把报告原文/标准答案给模型；
+        - 同一份上下文（提交/复习/掌握度没变）10 分钟内复用缓存，避免连点重复花钱；
+        - 未配置 → 503 `ai_unavailable`；模型报错 → 503；输出不合规 → 502；
+          任何时候都不影响做题、交卷、复习。
+        """
+        if not ai_advice.is_configured():
+            raise SubmissionError("ai_unavailable", "AI 学习建议尚未启用", status=503)
+        dashboard = self._learner_dashboard(session)
+        latest = dashboard.get("latest_submission") or {}
+        report = None
+        latest_title = ""
+        if latest.get("submission_id"):
+            conn = self.ctx["conn_factory"]()
+            try:
+                report = store.effective_report(conn, latest["submission_id"])
+            except store.StoreError:
+                report = None
+            finally:
+                conn.close()
+            try:
+                task = self.ctx["registry"].get(latest.get("task_id") or "")
+                latest_title = str(task.get("title") or "")
+            except SubmissionError:
+                latest_title = ""
+        context = ai_advice.build_context(dashboard=dashboard, report=report,
+                                          latest_task_title=latest_title)
+        cache = self.ctx.get("advice_cache")
+        key = ai_advice.cache_key(context)
+        if cache is not None:
+            hit = cache.get(key)
+            if hit is not None:
+                self._send(200, {"advice": hit.to_dict(), "reused": True})
+                return
+        try:
+            advice = ai_advice.advise(context, client=ai_advice.load_client())
+        except ai_advice.AdviceUnavailable as exc:
+            raise SubmissionError("ai_unavailable", "AI 学习建议尚未启用", status=503) from exc
+        except lc.LLMError as exc:
+            # 平台侧故障：打日志、给一句人话，不把原始错误（可能含 endpoint）回给前端。
+            sys.stderr.write(f"[AI 学习建议] 调用失败：{type(exc).__name__}: {exc}\n")
+            raise SubmissionError("ai_unavailable", "AI 服务暂时不可用，请稍后再试", status=503) from exc
+        except ai_advice.AdviceError as exc:
+            sys.stderr.write(f"[AI 学习建议] 输出不合规：{exc}\n")
+            raise SubmissionError("ai_bad_response", "AI 返回的内容无法解析，请稍后再试", status=502) from exc
+        if cache is not None:
+            cache.put(key, advice)
+        self._send(200, {"advice": advice.to_dict(), "reused": False})
 
     def _hint_levels(self, session: dict) -> dict:
         available = session["task_id"] in self.ctx["hints"]
@@ -1737,6 +1795,9 @@ npm run build</pre>
             return True
         if len(parts) == 3 and parts[2] == "recall":
             self._save_recall_json(sessions, token)
+            return True
+        if len(parts) == 3 and parts[2] == "ai-advice":
+            self._ai_advice(sessions, session)
             return True
         if len(parts) == 4 and parts[2:] == ["transfer", "start"]:
             self._start_transfer(sessions, token)
@@ -2714,6 +2775,7 @@ def make_server(db_path: str | Path, *, host: str = "127.0.0.1", port: int = 0,
         "admin_token": admin_token,
         "web_root": str(web_root) if web_root else None,
         "login_throttle": auth.LoginThrottle(),
+        "advice_cache": ai_advice.AdviceCache(),
     }
     return server
 

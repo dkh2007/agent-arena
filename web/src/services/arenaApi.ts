@@ -57,6 +57,16 @@ export interface LiveDashboard {
   skill_states: Array<{ skill_id: string; name: string; p_raw: number; updated_at: string }>;
   review: LiveReview | null;
   recent_sessions: Array<{ token: string; task_id: string; submitted: boolean }>;
+  /** 首页「AI 学习建议」是否可用（服务器配了模型且未关闭才为 true）。旧后端没有该字段时视为不可用。 */
+  ai_advice?: { enabled: boolean; model?: string | null };
+}
+
+export interface AiAdvice {
+  headline: string;
+  summary: string;
+  steps: string[];
+  model?: string;
+  generated_at?: string;
 }
 
 export interface LivePractice {
@@ -285,6 +295,13 @@ export async function loadLiveSession(session: SessionConfig): Promise<LiveSessi
     throw new ApiError('报告数据结构与当前界面不兼容', 500);
   }
   return { dashboard, practice, report, evidence, hints, transfer, catalog };
+}
+
+export async function fetchAiAdvice(session: SessionConfig): Promise<{ advice: AiAdvice; reused: boolean }> {
+  return fetchJson(`${sessionPrefix(session)}/ai-advice`, {
+    method: 'POST',
+    body: '{}',
+  });
 }
 
 export async function startPractice(session: SessionConfig, payload: { kind: 'next' } | { kind: 'review'; review_id: string }): Promise<StartedSession> {
