@@ -234,11 +234,11 @@ export const LiveExperience: React.FC<{
           <button onClick={() => onNavigate('report')}>{reference ? '参考' : ''}得分 {percent(report.score.ratio)}</button>}
       </section>
     </div>
-    {data.dashboard.ai_advice?.enabled && <section className="home-advice" aria-label="AI 学习建议">
+    {data.dashboard.ai_advice?.enabled && <section className="home-advice" aria-label="AI 学习教练">
       <div className="home-advice__head">
         <div>
-          <h2>AI 学习建议</h2>
-          <p>结合你最近的提交、技能掌握度和今日复习生成，仅供参考，不影响分数。</p>
+          <h2>AI 学习教练</h2>
+          <p>结合你最近的提交、技能掌握度和今日复习，总结不足并从题库里推荐下一道题；仅供参考，不影响分数。</p>
         </div>
         <Button variant="secondary" disabled={adviceBusy} onClick={loadAdvice}>
           {adviceBusy ? '生成中…' : advice ? '重新生成' : '生成建议'}
@@ -249,9 +249,24 @@ export const LiveExperience: React.FC<{
           <h3>{advice.headline}</h3>
           <p>{advice.summary}</p>
           {advice.steps.length > 0 && <ol>{advice.steps.map((step, index) => <li key={index}>{step}</li>)}</ol>}
-          <small>由 AI 生成{advice.model ? `（${advice.model}）` : ''}，仅供参考</small>
+          {advice.recommendations && advice.recommendations.length > 0 && <div className="home-advice__recs">
+              <h4>推荐题目</h4>
+              <ul>
+                {advice.recommendations.map((rec) => <li key={rec.task_id}>
+                    <div className="home-advice__rec-text">
+                      <strong>{rec.title}</strong>
+                      <span>{[rec.skill, rec.difficulty ? `难度 ${rec.difficulty}` : '', rec.status].filter(Boolean).join(' · ')}</span>
+                      <p>{rec.reason}</p>
+                    </div>
+                    <Button variant="secondary" disabled={busy} onClick={() => openTask(rec.task_id, rec.status === '做过未过')}>
+                      {rec.status === '手上有未交卷' ? '继续练习' : '开始练习'}
+                    </Button>
+                  </li>)}
+              </ul>
+            </div>}
+          <small>由 AI 生成{advice.model ? `（${advice.model}）` : ''}，题目取自真实题库，仅供参考</small>
         </div>
-        : !adviceBusy && !adviceError && <p className="home-advice__hint">点「生成建议」，让 AI 根据你最近一次提交和复习队列说说下一步练什么。</p>}
+        : !adviceBusy && !adviceError && <p className="home-advice__hint">点「生成建议」，让 AI 总结你当前最该补的不足，并从题库里推荐 1–3 道题。</p>}
     </section>}
     <StudyRecord history={history} demo={data.dashboard.learner.user_id === 'demo-history'}/>
     {!report && !due && <section className="mission-banner">

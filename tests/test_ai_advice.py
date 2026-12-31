@@ -297,3 +297,146 @@ def test_http_ai_advice_model_errors_are_friendly(tmp_path, monkeypatch):
     finally:
         srv.shutdown()
         srv.server_close()
+
+
+# ── 候选题目与推荐（AI 只能从真实题库里挑）──────────────────────────────────
+
+
+def _catalog():
+    return {
+        "sections": [
+            {"skill_id": "multi_step_planning", "skill": "多步任务分解", "tasks": [
+                {"task_id": "fix-006", "title": "导出复核", "family_label": "定位向",
+                 "difficulty": 2, "state": "tried", "ratio": 0.8, "passed": False},
+                {"task_id": "fix-002", "title": "定位二档", "family_label": "定位向",
+                 "difficulty": 1, "state": "new", "ratio": None, "passed": False},
+                {"task_id": "fix-001", "title": "定位一档", "family_label": "定位向",
+                 "difficulty": 1, "state": "new", "ratio": None, "passed": False},
+            ]},
+            {"skill_id": "tool_param_validation", "skill": "工具参数校验", "tasks": [
+                {"task_id": "param-001", "title": "参数一档", "family_label": "参数向",
+                 "difficulty": 1, "state": "passed", "ratio": 1.0, "passed": True},
+                {"task_id": "param-002", "title": "参数二档", "family_label": "参数向",
+                 "difficulty": 2, "state": "new", "ratio": None, "passed": False},
+            ]},
+        ]
+    }
+
+
+def test_build_candidates_prioritizes_gaps_and_skips_passed_and_current():
+    dash = _dashboard()
+    dash["review"] = {"today": [{"review_id": "r1", "task_id": "param-002", "task_title": "参数二档",
+                                 "skill": "工具参数校验", "kind_label": "重做", "overdue_text": "今天到期"}]}
+    cands = ai_advice.build_candidates(catalog=_catalog(), report=_report(), dashboard=dash,
+                                       next_task_id="fix-002")
+    ids = [c["task_id"] for c in cands]
+    assert "param-001" not in ids and "fix-006" not in ids   # 已通过 / 当前题不入池
+    assert ids[0] == "fix-001" or ids[0] == "fix-002"         # 薄弱技能（多步任务分解）优先
+    assert {"fix-001", "fix-002", "param-002"} <= set(ids)
+    first = cands[0]
+    assert "多步任务分解" in first["why"] and first["skill"] == "多步任务分解"
+    rev = next(c for c in cands if c["task_id"] == "param-002")
+    assert rev["why"].startswith("今天到期")
+    nxt = next(c for c in cands if c["task_id"] == "fix-002")
+    assert "同族下一档" in nxt["why"] or "补短板" in nxt["why"]
+
+
+def test_build_candidates_reference_report_gives_no_gap_boost():
+    rep = _report()
+    rep["verification"] = {"label": "仅作参考", "level": "reference", "enters_mastery": False}
+    cands = ai_advice.build_candidates(catalog=_catalog(), report=rep, dashboard=_dashboard())
+    why_by_id = {c["task_id"]: c["why"] for c in cands}
+    assert not any("补短板" in w for w in why_by_id.values())
+
+
+def test_build_candidates_skill_cap_and_empty_catalog():
+    cat = {"sections": [{"skill_id": "multi_step_planning", "skill": "多步任务分解", "tasks": [
+        {"task_id": f"t-{i}", "title": f"题{i}", "difficulty": 1, "state": "new", "passed": False}
+        for i in range(10)]}]}
+    cands = ai_advice.build_candidates(catalog=cat, report=None, dashboard=_dashboard())
+    assert len(cands) == 4                       # 同一技能最多 4 道
+    assert ai_advice.build_candidates(catalog=None, report=None, dashboard=_dashboard()) == []
+
+
+def _pool():
+    return [{"task_id": "fix-002", "title": "定位二档", "skill": "多步任务分解", "status": "没做过",
+             "difficulty": 1, "why": "补短板"}]
+
+
+def test_parse_advice_drops_hallucinated_task_ids_and_fills_from_pool():
+    payload = dict(GOOD)
+    payload["recommendations"] = [
+        {"task_id": "fix-002", "reason": "先补多步任务分解"},
+        {"task_id": "made-up-999", "reason": "这道题不存在"},
+        {"task_id": "fix-002", "reason": "重复推荐"},
+        {"task_id": "fix-002", "reason": 123},
+        {"task_id": "fix-002", "reason": "   "},
+    ]
+    a = ai_advice.parse_advice(payload, candidates=_pool())
+    assert [r.task_id for r in a.recommendations] == ["fix-002"]
+    rec = a.recommendations[0]
+    assert rec.title == "定位二档" and rec.skill == "多步任务分解"      # 标题/技能取自候选池
+    assert rec.reason == "先补多步任务分解" and rec.status == "没做过"
+
+
+def test_parse_advice_caps_recommendations_and_requires_list():
+    pool = [{"task_id": f"t{i}", "title": f"题{i}", "skill": "S", "status": "没做过",
+             "difficulty": 1} for i in range(5)]
+    payload = dict(GOOD)
+    payload["recommendations"] = [{"task_id": f"t{i}", "reason": "练一下"} for i in range(5)]
+    a = ai_advice.parse_advice(payload, candidates=pool)
+    assert len(a.recommendations) == ai_advice.MAX_RECOMMENDATIONS == 3
+    assert [r.task_id for r in a.recommendations] == ["t0", "t1", "t2"]
+    bad = dict(GOOD, recommendations="fix-002")
+    with pytest_raises(ai_advice.AdviceError):
+        ai_advice.parse_advice(bad, candidates=pool)
+    # 没有候选池时，模型给的推荐一律丢掉（不展示无法验证的 task_id）
+    assert ai_advice.parse_advice(payload).recommendations == ()
+
+
+def test_advise_validates_recommendations_against_context_candidates():
+    payload = dict(GOOD)
+    payload["recommendations"] = [{"task_id": "fix-002", "reason": "先补多步任务分解"}]
+    client = FakeClient(json.dumps(payload, ensure_ascii=False))
+    ctx = ai_advice.build_context(dashboard=_dashboard(), report=_report(),
+                                  latest_task_title="导出复核", candidates=_pool())
+    a = ai_advice.advise(ctx, client=client, now="2026-12-30T00:00:00Z")
+    sent = json.loads(client.calls[0]["messages"][1]["content"].split("（JSON）：\n", 1)[1])
+    assert sent["candidate_tasks"][0]["task_id"] == "fix-002"
+    assert a.recommendations[0].title == "定位二档"
+    assert a.to_dict()["recommendations"][0]["task_id"] == "fix-002"
+
+
+def test_http_ai_advice_returns_ai_picked_task_from_real_catalog(tmp_path, monkeypatch):
+    class PickClient(FakeClient):
+        def __init__(self):
+            super().__init__()
+            self.n = 0
+
+        def complete(self, messages, **kwargs):
+            self.n += 1
+            data = json.loads(messages[1]["content"].split("（JSON）：\n", 1)[1])
+            first = data["candidate_tasks"][0]["task_id"]
+            reply = dict(GOOD, recommendations=[
+                {"task_id": "not-a-real-task", "reason": "编的"},
+                {"task_id": first, "reason": "对应你最近的薄弱项"},
+            ])
+            self.calls.append({"messages": messages, **kwargs})
+            return FakeCompletion(json.dumps(reply, ensure_ascii=False))
+
+    srv, db, host, port = _server(tmp_path)
+    try:
+        token, cookie = _new_session(host, port, db)
+        fake = PickClient()
+        monkeypatch.setattr(ai_advice, "is_configured", lambda: True)
+        monkeypatch.setattr(ai_advice, "availability", lambda: {"enabled": True, "model": "fake-model"})
+        monkeypatch.setattr(ai_advice, "load_client", lambda: fake)
+        status, body = _req(host, port, "POST", f"/s/{token}/ai-advice", {}, {"Cookie": cookie})
+        assert status == 200, body
+        recs = body["advice"]["recommendations"]
+        assert len(recs) == 1 and recs[0]["task_id"] != "not-a-real-task"
+        assert recs[0]["title"] and recs[0]["reason"] == "对应你最近的薄弱项"
+        assert recs[0]["task_id"] != "dbg-001-order-report"    # 当前题不入候选
+    finally:
+        srv.shutdown()
+        srv.server_close()

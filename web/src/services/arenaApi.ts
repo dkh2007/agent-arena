@@ -61,10 +61,21 @@ export interface LiveDashboard {
   ai_advice?: { enabled: boolean; model?: string | null };
 }
 
+export interface AiRecommendation {
+  task_id: string;
+  title: string;
+  reason: string;
+  skill?: string;
+  status?: string;
+  difficulty?: number | null;
+}
+
 export interface AiAdvice {
   headline: string;
   summary: string;
   steps: string[];
+  /** AI 从真实候选池里挑出的题（最多 3 道）；task_id 已由服务端校验。 */
+  recommendations?: AiRecommendation[];
   model?: string;
   generated_at?: string;
 }

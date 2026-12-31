@@ -123,7 +123,16 @@ html[data-theme] {
 .home-advice__body p { margin:0; font-size:14px; line-height:1.7; color:var(--color-text-secondary); }
 .home-advice__body ol { margin:0; padding-left:20px; display:grid; gap:6px; font-size:14px; line-height:1.6; color:var(--color-text-primary); }
 .home-advice__body small { font-size:12px; color:var(--color-text-tertiary); }
-@media (max-width:640px) { .home-advice { padding:18px; } }
+.home-advice__recs { display:grid; gap:10px; margin-top:4px; padding-top:12px; border-top:1px solid var(--color-border-soft); }
+.home-advice__recs h4 { margin:0; font-size:14px; font-weight:600; color:var(--color-text-secondary); }
+.home-advice__recs ul { list-style:none; margin:0; padding:0; display:grid; gap:8px; }
+.home-advice__recs li { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:10px 12px; border:1px solid var(--color-border-soft); border-radius:10px; background:var(--color-bg-primary); }
+.home-advice__rec-text { display:grid; gap:3px; min-width:0; }
+.home-advice__rec-text strong { font-size:14px; font-weight:600; }
+.home-advice__rec-text span { font-size:12px; color:var(--color-text-tertiary); }
+.home-advice__rec-text p { margin:0; font-size:13px; line-height:1.6; color:var(--color-text-secondary); }
+.home-advice__recs .apple-btn { flex:none; border-radius:20px; }
+@media (max-width:640px) { .home-advice { padding:18px; } .home-advice__recs li { flex-direction:column; align-items:stretch; } }
 
 .workspace-stack.workspace-stack--catalog { margin:auto; max-width:1080px; gap:18px; }
 .library-title { justify-content:space-between; }

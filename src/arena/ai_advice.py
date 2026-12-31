@@ -27,7 +27,7 @@ import threading
 import time
 from dataclasses import dataclass
 from datetime import datetime, timezone
-from typing import Any, Mapping
+from typing import Any, Mapping, Sequence
 
 try:  # 作为包被 import
     from .llm_client import LLMClient, LLMConfig, LLMError
@@ -44,17 +44,22 @@ HEADLINE_MAX = 40
 SUMMARY_MAX = 400
 STEP_MAX = 120
 MAX_STEPS = 4
+MAX_CANDIDATES = 8
+MAX_RECOMMENDATIONS = 3
+REASON_MAX = 60
 
-ADVICE_SYSTEM_PROMPT = """你是 Agent Arena 的学习教练。根据下面 JSON 里的学习者数据（最近一次提交、技能掌握度、今日复习项、最近练习），写一段简短的中文学习建议。
+ADVICE_SYSTEM_PROMPT = """你是 Agent Arena 的学习教练。根据下面 JSON 里的学习者数据（最近一次提交、技能掌握度、今日复习项、最近练习、候选题目），写一段简短的中文学习反馈：**总结他的不足，并从候选题目里挑 1–3 道推荐给他**。
 
 硬性规则：
-1. 只使用 JSON 里出现的事实（题目名、技能名、百分比、通过/未通过项、复习项）。没有的数据不要编，也不要提“系统没有提供”之类的话。
+1. 只使用 JSON 里出现的事实（题目名、技能名、百分比、通过/未通过项、复习项、候选题目）。没有的数据不要编，也不要提“系统没有提供”之类的话。
 2. 不要给标准答案，不要替学习者做题，不要编造分数、题目或技能名称。
 3. 直接、具体、像老师跟学生说话；不要空话套话，不要提“模型/AI/提示词”。
-4. 结构固定为 JSON：{"headline": "一句话小标题", "summary": "2–3 句总结", "steps": ["下一步建议 1", "下一步建议 2"]}。
-5. headline 不超过 28 个字；summary 不超过 200 个字；steps 给 2–3 条，每条不超过 40 个字，要能直接行动（例如“重做 fix-006，写出每次调用的参数再交卷”）。
-6. 如果几乎没有数据（没交过卷、没有复习项），就建议从题库选一道入门题先做一遍，并说明做完能拿到什么反馈。
-7. 只输出这一个 JSON 对象，不要 markdown 代码块，不要额外解释。"""
+4. 结构固定为 JSON：{"headline": "一句话小标题", "summary": "2–3 句总结", "steps": ["下一步建议 1", "下一步建议 2"], "recommendations": [{"task_id": "候选里的 task_id", "reason": "为什么现在练这道"}]}。
+5. headline 不超过 28 个字；summary 不超过 200 个字：**先说最该补的 1–2 个不足**（对应数据里的未通过项、技能缺口、掌握度偏低的技能），再说整体判断。
+6. steps 给 2–3 条，每条不超过 40 个字，要能直接行动（例如“重做 fix-006，写出每次调用的参数再交卷”）。
+7. recommendations 从 candidate_tasks 里挑 1–3 道：task_id 必须原样照抄候选里的 task_id，不许改写、不许自造；优先挑对应你指出不足的题；reason 是一句不超过 40 个字的人话，说明“为什么现在练这道、能补哪个不足”。候选为空就给空数组。
+8. 如果几乎没有数据（没交过卷、没有复习项），就建议从候选里选一道入门题先做一遍，并说明做完能拿到什么反馈。
+9. 只输出这一个 JSON 对象，不要 markdown 代码块，不要额外解释。"""
 
 
 class AdviceError(RuntimeError):
@@ -66,18 +71,42 @@ class AdviceUnavailable(RuntimeError):
 
 
 @dataclass(frozen=True)
+class Recommendation:
+    """AI 从真实候选池里挑出来的一道题。task_id 必须在候选池内，标题/技能都取自候选池而非模型。"""
+
+    task_id: str
+    title: str
+    reason: str
+    skill: str = ""
+    status: str = ""
+    difficulty: int | None = None
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "task_id": self.task_id,
+            "title": self.title,
+            "reason": self.reason,
+            "skill": self.skill,
+            "status": self.status,
+            "difficulty": self.difficulty,
+        }
+
+
+@dataclass(frozen=True)
 class Advice:
     headline: str
     summary: str
     steps: tuple[str, ...]
     model: str = ""
     generated_at: str = ""
+    recommendations: tuple[Recommendation, ...] = ()
 
     def to_dict(self) -> dict[str, Any]:
         return {
             "headline": self.headline,
             "summary": self.summary,
             "steps": list(self.steps),
+            "recommendations": [r.to_dict() for r in self.recommendations],
             "model": self.model,
             "generated_at": self.generated_at,
         }
@@ -141,6 +170,7 @@ def build_context(
     report: Mapping[str, Any] | None = None,
     latest_task_title: str = "",
     now: str | None = None,
+    candidates: Sequence[Mapping[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """把首页数据 + 最近一份报告压成白名单上下文。
 
@@ -181,6 +211,7 @@ def build_context(
         "review_today": review_today,
         "recent_submissions": recent,
         "latest_submission": None,
+        "candidate_tasks": [dict(c) for c in (candidates or ()) if isinstance(c, Mapping)],
     }
 
     latest = dashboard.get("latest_submission")
@@ -227,6 +258,118 @@ def build_context(
 
 
 # ---------------------------------------------------------------------------
+# 候选题目（模型只能从这里面挑）
+# ---------------------------------------------------------------------------
+
+_STATUS_LABELS = {"open": "手上有未交卷", "tried": "做过未过", "new": "没做过"}
+
+
+def _report_attributable(report: Mapping[str, Any]) -> bool:
+    """与前端「专项练习」同一条口径：参考/作废/不计掌握度的报告不作能力归因。"""
+    score = report.get("score") if isinstance(report.get("score"), Mapping) else {}
+    verification = report.get("verification") if isinstance(report.get("verification"), Mapping) else {}
+    attribution = (report.get("report_attribution")
+                   if isinstance(report.get("report_attribution"), Mapping) else {})
+    return not (score.get("voided") or score.get("disqualified")
+                or verification.get("level") == "reference"
+                or verification.get("enters_mastery") is False
+                or attribution.get("counts_toward_mastery") is False)
+
+
+def build_candidates(
+    *,
+    catalog: Mapping[str, Any] | None,
+    report: Mapping[str, Any] | None = None,
+    dashboard: Mapping[str, Any] | None = None,
+    next_task_id: str | None = None,
+) -> list[dict[str, Any]]:
+    """从真实题库里收敛出最多 8 道候选题目：模型只能从中挑，推荐不出不存在的题。
+
+    优先级：最近一份可归因报告点名的薄弱技能 > 今天到期复习 > 同族下一档 >
+    掌握度偏低的技能 > 还没做过的题。已通过的题不进候选；同一技能最多 4 道，
+    保证候选跨技能。只输出公开展示字段（不含题面/答案/断言）。
+    """
+    if not isinstance(catalog, Mapping):
+        return []
+    sections = [sec for sec in (catalog.get("sections") or []) if isinstance(sec, Mapping)]
+    dash = dashboard if isinstance(dashboard, Mapping) else {}
+    current_task = dash.get("current_task")
+    current_id = str(current_task.get("task_id")) if isinstance(current_task, Mapping) and current_task.get("task_id") else ""
+    review = dash.get("review") if isinstance(dash.get("review"), Mapping) else {}
+    review_ids = {str(item["task_id"]) for item in (review.get("today") or [])
+                  if isinstance(item, Mapping) and item.get("task_id")}
+    mastery: dict[str, int | None] = {}
+    for s in (dash.get("skill_states") or []):
+        if isinstance(s, Mapping) and s.get("skill_id"):
+            mastery[str(s["skill_id"])] = _pct(s.get("p_raw"))
+    gap_ids: set[str] = set()
+    if isinstance(report, Mapping) and _report_attributable(report):
+        for g in (report.get("skill_gaps") or [])[:3]:
+            if isinstance(g, Mapping) and g.get("skill_id"):
+                gap_ids.add(str(g["skill_id"]))
+
+    rows: list[tuple[int, int, str, dict[str, Any], str]] = []
+    for section in sections:
+        skill_id = str(section.get("skill_id") or "")
+        skill_name = str(section.get("skill") or skill_id or "技能")
+        for task in (section.get("tasks") or []):
+            if not isinstance(task, Mapping):
+                continue
+            task_id = str(task.get("task_id") or "")
+            if not task_id or task.get("passed") or task.get("state") == "passed":
+                continue
+            if current_id and task_id == current_id:
+                continue  # 正在做/刚交的这一道，首页「今天」卡已经在提示，不占候选位
+            state = str(task.get("state") or "new")
+            raw_diff = task.get("difficulty")
+            diff = raw_diff if isinstance(raw_diff, int) else 9
+            priority = 0
+            why = ""
+            if skill_id in gap_ids:
+                priority = 100 + (3 if state == "tried" else 0)
+                why = f"补短板：对应你最近未通过的技能「{skill_name}」"
+            if task_id in review_ids and priority < 95:
+                priority = 95
+                why = "今天到期复习，重做上次出错的那一页"
+            if next_task_id and task_id == str(next_task_id) and priority < 90:
+                priority = 90
+                why = "同族下一档，接着上一题往上走"
+            low = mastery.get(skill_id)
+            if priority == 0 and low is not None and low < 70:
+                priority = 70
+                why = f"掌握度偏低的技能「{skill_name}」（{low}%）"
+            if priority == 0 and state == "new":
+                priority = 50 - diff
+                why = "还没做过的新题，可以先从这一档试起"
+            if priority == 0:
+                priority = 40
+                why = "做过但还没满分，可以再练一遍"
+            row = {
+                "task_id": task_id,
+                "title": str(task.get("title") or task_id),
+                "skill": skill_name,
+                "family_label": str(task.get("family_label") or ""),
+                "difficulty": diff if diff != 9 else None,
+                "status": _STATUS_LABELS.get(state, "没做过"),
+                "score_percent": _pct(task.get("ratio")),
+                "why": why,
+            }
+            rows.append((priority, diff, task_id, row, skill_id))
+
+    rows.sort(key=lambda item: (-item[0], item[1], item[2]))
+    picked: list[dict[str, Any]] = []
+    per_skill: dict[str, int] = {}
+    for _, _, _, row, skill_id in rows:
+        if per_skill.get(skill_id, 0) >= 4:
+            continue
+        per_skill[skill_id] = per_skill.get(skill_id, 0) + 1
+        picked.append(row)
+        if len(picked) >= MAX_CANDIDATES:
+            break
+    return picked
+
+
+# ---------------------------------------------------------------------------
 # 提示词、调用与解析
 # ---------------------------------------------------------------------------
 
@@ -253,7 +396,8 @@ def _clean_text(value: Any, field: str, *, max_len: int) -> str:
 
 
 def parse_advice(payload: str | Mapping[str, Any], *, model: str = "",
-                 generated_at: str = "") -> Advice:
+                 generated_at: str = "",
+                 candidates: Sequence[Mapping[str, Any]] | None = None) -> Advice:
     if isinstance(payload, str):
         text = _strip_fence(payload.strip())
         try:
@@ -272,8 +416,48 @@ def parse_advice(payload: str | Mapping[str, Any], *, model: str = "",
     if not isinstance(raw_steps, list) or not (1 <= len(raw_steps) <= MAX_STEPS):
         raise AdviceError(f"steps 必须是 1–{MAX_STEPS} 条的数组")
     steps = tuple(_clean_text(s, f"steps[{i}]", max_len=STEP_MAX) for i, s in enumerate(raw_steps))
+
+    # 推荐题目：task_id 必须落在候选池里；模型编的/不在池里的直接丢掉（不报错，
+    # 因为整张建议卡不需要因为一条越界推荐而作废）；标题与技能取自候选池而非模型。
+    by_id = {str(c["task_id"]): c for c in (candidates or ())
+             if isinstance(c, Mapping) and c.get("task_id")}
+    raw_recs = data.get("recommendations")
+    if raw_recs is None:
+        raw_recs = []
+    if not isinstance(raw_recs, list):
+        raise AdviceError("recommendations 必须是数组")
+    recs: list[Recommendation] = []
+    seen: set[str] = set()
+    for item in raw_recs:
+        if not isinstance(item, Mapping):
+            continue
+        tid = item.get("task_id")
+        if not isinstance(tid, str) or tid.strip() not in by_id:
+            continue
+        tid = tid.strip()
+        if tid in seen:
+            continue
+        reason = item.get("reason")
+        if not isinstance(reason, str):
+            continue
+        reason = re.sub(r"\s+", " ", reason).strip()
+        if not reason:
+            continue
+        cand = by_id[tid]
+        seen.add(tid)
+        cand_diff = cand.get("difficulty")
+        recs.append(Recommendation(
+            task_id=tid,
+            title=str(cand.get("title") or tid),
+            reason=reason[:REASON_MAX],
+            skill=str(cand.get("skill") or ""),
+            status=str(cand.get("status") or ""),
+            difficulty=cand_diff if isinstance(cand_diff, int) else None,
+        ))
+        if len(recs) >= MAX_RECOMMENDATIONS:
+            break
     return Advice(headline=headline, summary=summary, steps=steps, model=model,
-                  generated_at=generated_at or _now_iso())
+                  generated_at=generated_at or _now_iso(), recommendations=tuple(recs))
 
 
 def advise(context: Mapping[str, Any], *, client: Any, now: str | None = None) -> Advice:
@@ -288,7 +472,8 @@ def advise(context: Mapping[str, Any], *, client: Any, now: str | None = None) -
     if getattr(completion, "truncated", False):
         raise AdviceError("模型输出被截断（finish_reason=length）")
     model = getattr(completion, "model", "") or getattr(getattr(client, "config", None), "model", "") or ""
-    return parse_advice(completion.text, model=model, generated_at=now or _now_iso())
+    return parse_advice(completion.text, model=model, generated_at=now or _now_iso(),
+                        candidates=context.get("candidate_tasks") or ())
 
 
 # ---------------------------------------------------------------------------

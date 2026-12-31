@@ -32,7 +32,7 @@
 | GET·POST | `/s/{token}/transfer[/start]` | 陌生变体候选与幂等领取 |
 | GET | `/s/{token}/transfer/result` | 新题交卷后的迁移判定 |
 | GET | `/s/{token}/dashboard` | 本人真实提交、掌握度快照与复习队列（JSON） |
-| POST | `/s/{token}/ai-advice` | 首页「AI 学习建议」（只读、不改分数；未配置模型 503；同一份上下文 10 分钟缓存） |
+| POST | `/s/{token}/ai-advice` | 首页「AI 学习教练」：总结不足 + 从真实候选池里推荐 1–3 道题（只读、不改分数；未配置模型 503；同一份上下文 10 分钟缓存） |
 | POST | `/s/{token}/intro-chat` | 入门体验「真 AI 助手」对话（不计分、不写库；未配置模型 503；按用户限流 429） |
 | GET·POST | `/s/{token}/hints[/reveal]` | 作者提示可用状态与逐级领取 |
 | GET | `/admin/tasks/quality?task_id=...` | 当前版本任务质量聚合（要 `X-Admin-Token`） |
@@ -1615,34 +1615,54 @@ npm run build</pre>
                 "ai_advice": ai_advice.availability()}
 
     def _ai_advice(self, sessions, session: dict) -> None:
-        """首页「AI 学习建议」：按当前数据现场生成一段建议（只读，不碰分数）。
+        """首页「AI 学习教练」：总结不足 + 推荐题目（只读，不碰分数）。
 
         - 上下文走 `ai_advice.build_context` 的白名单投影，不把报告原文/标准答案给模型；
+        - 候选题目由 `ai_advice.build_candidates` 从真实题库收敛（最多 8 道），模型只做
+          「挑哪几道、为什么」；返回的 task_id 必须落在候选池内，否则被丢弃；
         - 同一份上下文（提交/复习/掌握度没变）10 分钟内复用缓存，避免连点重复花钱；
         - 未配置 → 503 `ai_unavailable`；模型报错 → 503；输出不合规 → 502；
           任何时候都不影响做题、交卷、复习。
         """
         if not ai_advice.is_configured():
-            raise SubmissionError("ai_unavailable", "AI 学习建议尚未启用", status=503)
+            raise SubmissionError("ai_unavailable", "AI 学习教练尚未启用", status=503)
         dashboard = self._learner_dashboard(session)
         latest = dashboard.get("latest_submission") or {}
         report = None
+        catalog = None
         latest_title = ""
-        if latest.get("submission_id"):
-            conn = self.ctx["conn_factory"]()
+        conn = self.ctx["conn_factory"]()
+        try:
+            if latest.get("submission_id"):
+                try:
+                    report = store.effective_report(conn, latest["submission_id"])
+                except store.StoreError:
+                    report = None
+            # 候选题目池只从真实题库 + 本人状态收敛（已通过/当前题不入池），
+            # 模型只能从中挑；建不出来就不给候选，建议照常出。
             try:
-                report = store.effective_report(conn, latest["submission_id"])
-            except store.StoreError:
-                report = None
-            finally:
-                conn.close()
+                catalog = hosting.problems_of(conn, session["user_id"],
+                                              catalog=self.ctx["registry"].items())
+            except Exception as exc:  # noqa: BLE001
+                sys.stderr.write(f"[AI 学习教练] 候选题目构建失败：{type(exc).__name__}: {exc}\n")
+                catalog = None
+        finally:
+            conn.close()
+        if latest.get("submission_id"):
             try:
                 task = self.ctx["registry"].get(latest.get("task_id") or "")
                 latest_title = str(task.get("title") or "")
             except SubmissionError:
                 latest_title = ""
+        next_task_id = None
+        try:
+            next_task_id = (self._practice_offer(sessions, session).get("next") or {}).get("task_id")
+        except Exception as exc:  # noqa: BLE001
+            sys.stderr.write(f"[AI 学习教练] 下一档任务查询失败：{type(exc).__name__}: {exc}\n")
+        candidates = ai_advice.build_candidates(catalog=catalog, report=report,
+                                                dashboard=dashboard, next_task_id=next_task_id)
         context = ai_advice.build_context(dashboard=dashboard, report=report,
-                                          latest_task_title=latest_title)
+                                          latest_task_title=latest_title, candidates=candidates)
         cache = self.ctx.get("advice_cache")
         key = ai_advice.cache_key(context)
         if cache is not None:
@@ -1653,13 +1673,13 @@ npm run build</pre>
         try:
             advice = ai_advice.advise(context, client=ai_advice.load_client())
         except ai_advice.AdviceUnavailable as exc:
-            raise SubmissionError("ai_unavailable", "AI 学习建议尚未启用", status=503) from exc
+            raise SubmissionError("ai_unavailable", "AI 学习教练尚未启用", status=503) from exc
         except lc.LLMError as exc:
             # 平台侧故障：打日志、给一句人话，不把原始错误（可能含 endpoint）回给前端。
-            sys.stderr.write(f"[AI 学习建议] 调用失败：{type(exc).__name__}: {exc}\n")
+            sys.stderr.write(f"[AI 学习教练] 调用失败：{type(exc).__name__}: {exc}\n")
             raise SubmissionError("ai_unavailable", "AI 服务暂时不可用，请稍后再试", status=503) from exc
         except ai_advice.AdviceError as exc:
-            sys.stderr.write(f"[AI 学习建议] 输出不合规：{exc}\n")
+            sys.stderr.write(f"[AI 学习教练] 输出不合规：{exc}\n")
             raise SubmissionError("ai_bad_response", "AI 返回的内容无法解析，请稍后再试", status=502) from exc
         if cache is not None:
             cache.put(key, advice)
